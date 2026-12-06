@@ -164,7 +164,7 @@ export function parseComicDetail(html: string, pathWord: string): ComicDetailRes
       )
     : [];
 
-  const collectMatch = html.match(/collect\('([a-f0-9\-]+)'\)/i);
+  const collectMatch = html.match(/collect\('([a-f0-9-]+)'\)/i);
   const introMatch = html.match(/<p class="intro"[^>]*>([\s\S]*?)<\/p>/i);
 
   return {
