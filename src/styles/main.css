@@ -1,0 +1,265 @@
+@import "tailwindcss";
+
+/* ==========================================================================
+   CopyManga Vue — MangaDex × Zaimanhua Editorial Design System
+   Three themes: dark (Graphite, default), light (Zaimanhua Crisp), amoled
+   ========================================================================== */
+@theme inline {
+  --color-canvas: var(--c-canvas);
+  --color-surface: var(--c-surface);
+  --color-elevated: var(--c-elevated);
+  --color-hover: var(--c-hover);
+  --color-line: var(--c-line);
+  --color-line-strong: var(--c-line-strong);
+
+  --color-ink: var(--c-ink);
+  --color-ink-2: var(--c-ink-2);
+  --color-ink-3: var(--c-ink-3);
+
+  --color-accent: var(--c-accent);
+  --color-accent-hi: var(--c-accent-hi);
+  --color-accent-soft: var(--c-accent-soft);
+  --color-on-accent: var(--c-on-accent);
+
+  --color-complete: var(--c-complete);
+  --color-ongoing: var(--c-ongoing);
+  --color-hot: var(--c-hot);
+  --color-danger: var(--c-danger);
+
+  --color-media: var(--c-media);
+  --color-media-ink: var(--c-media-ink);
+
+  --color-reader-bg: var(--r-bg);
+  --color-reader-surface: var(--r-surface);
+  --color-reader-surface-2: var(--r-surface-2);
+
+  --shadow-panel: var(--s-panel);
+
+  --font-sans: "Inter", "SF Pro Text", "PingFang SC", "Hiragino Sans GB", "Noto Sans SC", "Microsoft YaHei", sans-serif;
+
+  --text-micro: 11px;
+  --text-micro--line-height: 15px;
+  --text-caption: 12px;
+  --text-caption--line-height: 17px;
+  --text-small: 13px;
+  --text-small--line-height: 20px;
+  --text-body: 14px;
+  --text-body--line-height: 22px;
+  --text-lead: 16px;
+  --text-lead--line-height: 24px;
+  --text-title: 19px;
+  --text-title--line-height: 26px;
+  --text-display: 28px;
+  --text-display--line-height: 36px;
+
+  --ease-snappy: cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+:root,
+html.dark {
+  color-scheme: dark;
+
+  --c-canvas: #191a1c;
+  --c-surface: #212327;
+  --c-elevated: #2a2d33;
+  --c-hover: #33373f;
+
+  --c-line: rgb(255 255 255 / 0.08);
+  --c-line-strong: rgb(255 255 255 / 0.16);
+
+  --c-ink: #f3f4f6;
+  --c-ink-2: #a6adba;
+  --c-ink-3: #747c8b;
+
+  --c-accent: #ff6740;
+  --c-accent-hi: #ff7e5c;
+  --c-accent-soft: rgb(255 103 64 / 0.14);
+  --c-on-accent: #ffffff;
+
+  --c-complete: #10b981;
+  --c-ongoing: #3b82f6;
+  --c-hot: #f59e0b;
+  --c-danger: #ef4444;
+
+  --c-media: #0f1012;
+  --c-media-ink: #f9fafb;
+
+  --r-bg: #0b0c0e;
+  --r-surface: #16181c;
+  --r-surface-2: #22252b;
+
+  --glass-bg: rgb(25 26 28 / 0.82);
+  --s-panel: 0 20px 44px -12px rgb(0 0 0 / 0.65), 0 0 0 1px rgb(255 255 255 / 0.06);
+}
+
+html.light {
+  color-scheme: light;
+
+  --c-canvas: #f4f5f7;
+  --c-surface: #ffffff;
+  --c-elevated: #edf0f4;
+  --c-hover: #e2e6ed;
+
+  --c-line: rgb(15 23 42 / 0.09);
+  --c-line-strong: rgb(15 23 42 / 0.18);
+
+  --c-ink: #14171f;
+  --c-ink-2: #4b5563;
+  --c-ink-3: #6b7280;
+
+  --c-accent: #e04b25;
+  --c-accent-hi: #c93d1a;
+  --c-accent-soft: rgb(224 75 37 / 0.11);
+  --c-on-accent: #ffffff;
+
+  --c-complete: #059669;
+  --c-ongoing: #2563eb;
+  --c-hot: #d97706;
+  --c-danger: #dc2626;
+
+  --c-media: #111318;
+  --c-media-ink: #f9fafb;
+
+  --r-bg: #0b0c0e;
+  --r-surface: #16181c;
+  --r-surface-2: #22252b;
+
+  --glass-bg: rgb(255 255 255 / 0.86);
+  --s-panel: 0 18px 40px -12px rgb(15 23 42 / 0.16), 0 0 0 1px rgb(15 23 42 / 0.06);
+}
+
+html.amoled {
+  color-scheme: dark;
+
+  --c-canvas: #0b0c0e;
+  --c-surface: #121417;
+  --c-elevated: #1b1e23;
+  --c-hover: #242830;
+
+  --c-line: rgb(255 255 255 / 0.08);
+  --c-line-strong: rgb(255 255 255 / 0.16);
+
+  --c-ink: #f3f4f6;
+  --c-ink-2: #a1a8b5;
+  --c-ink-3: #707785;
+
+  --c-accent: #ff6740;
+  --c-accent-hi: #ff7e5c;
+  --c-accent-soft: rgb(255 103 64 / 0.15);
+  --c-on-accent: #ffffff;
+
+  --c-complete: #10b981;
+  --c-ongoing: #3b82f6;
+  --c-hot: #f59e0b;
+  --c-danger: #ef4444;
+
+  --c-media: #050506;
+  --c-media-ink: #f9fafb;
+
+  --r-bg: #050506;
+  --r-surface: #121417;
+  --r-surface-2: #1b1e23;
+
+  --glass-bg: rgb(11 12 14 / 0.86);
+  --s-panel: 0 22px 48px -12px rgb(0 0 0 / 0.85), 0 0 0 1px rgb(255 255 255 / 0.08);
+}
+
+.reader-scope {
+  color-scheme: only dark;
+  --r-bg: #07080a;
+  --r-surface: #14161a;
+  --r-surface-2: #1e2128;
+}
+.reader-scope[data-reader-tone='graphite'] {
+  --r-bg: #16181c;
+}
+.reader-scope[data-reader-tone='warm'] {
+  --r-bg: #171513;
+}
+
+@layer base {
+  html,
+  body {
+    background-color: var(--c-canvas);
+    color: var(--c-ink);
+    font-family: var(--font-sans);
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+    text-rendering: optimizeLegibility;
+  }
+
+  *,
+  *::before,
+  *::after {
+    border-color: var(--c-line);
+  }
+
+  :focus-visible {
+    outline: 2px solid var(--c-accent);
+    outline-offset: 2px;
+  }
+}
+
+.panel {
+  background-color: var(--c-surface);
+  border: 1px solid var(--c-line);
+  border-radius: 0.75rem;
+}
+
+.glass-bar {
+  background-color: var(--glass-bg);
+  backdrop-filter: blur(14px);
+  -webkit-backdrop-filter: blur(14px);
+}
+
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
+}
+
+.cv-row {
+  content-visibility: auto;
+  contain-intrinsic-size: auto 44px;
+}
+
+.touch-44 {
+  position: relative;
+}
+.touch-44::after {
+  content: '';
+  position: absolute;
+  inset: -6px;
+}
+
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
+}
+.no-scrollbar {
+  -ms-overflow-style: none;
+  scrollbar-width: none;
+}
+
+.custom-scroll::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+.custom-scroll::-webkit-scrollbar-track {
+  background: transparent;
+}
+.custom-scroll::-webkit-scrollbar-thumb {
+  background: rgb(148 163 184 / 0.28);
+  border-radius: 999px;
+}
+.custom-scroll::-webkit-scrollbar-thumb:hover {
+  background: rgb(148 163 184 / 0.48);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}
