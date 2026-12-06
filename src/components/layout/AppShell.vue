@@ -24,7 +24,7 @@ const fullBleedRoute = computed(
 </script>
 
 <template>
-  <div class="relative min-h-dvh bg-canvas text-ink">
+  <div class="relative min-h-dvh overflow-x-clip bg-canvas text-ink">
     <OfflineBanner />
     <AppSidebar />
 

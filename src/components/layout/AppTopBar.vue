@@ -57,7 +57,7 @@ function onKeydown(e: KeyboardEvent) {
     target instanceof HTMLSelectElement ||
     target?.isContentEditable;
 
-  if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') {
+  if ((e.metaKey || e.ctrlKey) && (e.key.toLowerCase() === 'k' || e.code === 'KeyK')) {
     e.preventDefault();
     ui.searchModalOpen = true;
     return;
@@ -72,13 +72,13 @@ onMounted(() => {
   onScroll();
   window.addEventListener('scroll', onScroll, { passive: true });
   document.addEventListener('pointerdown', onPointerDown);
-  window.addEventListener('keydown', onKeydown);
+  window.addEventListener('keydown', onKeydown, { capture: true });
 });
 
 onUnmounted(() => {
   window.removeEventListener('scroll', onScroll);
   document.removeEventListener('pointerdown', onPointerDown);
-  window.removeEventListener('keydown', onKeydown);
+  window.removeEventListener('keydown', onKeydown, { capture: true });
 });
 </script>
 
@@ -93,39 +93,45 @@ onUnmounted(() => {
       )
     "
   >
-    <div class="mx-auto flex h-full max-w-[1440px] items-center gap-3 px-4 sm:px-6 lg:px-8">
+    <div class="mx-auto flex h-full max-w-[1440px] items-center gap-2 px-3 sm:gap-3 sm:px-6 lg:px-8">
       <!-- Mobile menu & brand -->
-      <div class="flex items-center gap-2 lg:hidden">
+      <div class="flex min-w-0 items-center gap-2 lg:hidden">
         <button
           type="button"
           aria-label="打开导航菜单"
-          class="flex h-9 w-9 items-center justify-center rounded-lg border border-line/70 bg-surface/80 text-ink transition hover:border-line-strong touch-44"
+          class="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg border border-line/70 bg-surface/80 text-ink transition hover:border-line-strong touch-44"
           @click="ui.mobileDrawerOpen = true"
         >
           <Menu class="h-4.5 w-4.5" />
         </button>
-        <RouterLink to="/" class="flex items-center gap-2">
-          <img src="/favicon.svg?v=1" alt="CopyManga" width="28" height="28" class="h-7 w-7 rounded-lg" />
-          <span class="text-body font-bold tracking-tight">CopyManga</span>
+        <RouterLink to="/" class="flex min-w-0 items-center gap-2">
+          <img
+            src="/favicon.svg?v=1"
+            alt="CopyManga"
+            width="28"
+            height="28"
+            class="h-7 w-7 shrink-0 rounded-lg"
+          />
+          <span class="truncate text-body font-bold tracking-tight">CopyManga</span>
         </RouterLink>
       </div>
 
-      <!-- Command Search trigger -->
+      <!-- Command Search trigger: compact icon on <sm so 390px mobile never overflows -->
       <button
         type="button"
         aria-label="打开快速搜索"
         :class="
           cn(
-            'ml-auto flex h-9 w-full max-w-xs items-center gap-2 rounded-xl border px-3 text-caption transition sm:ml-0 sm:w-72 md:w-80',
+            'ml-auto flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border text-caption transition sm:ml-0 sm:w-72 sm:justify-start sm:gap-2 sm:px-3 md:w-80',
             isTransparent
-              ? 'border-white/20 bg-black/35 text-white/80 backdrop-blur-md hover:border-white/35 hover:bg-black/45'
+              ? 'border-white/20 bg-black/35 text-white/85 backdrop-blur-md hover:border-white/35 hover:bg-black/45'
               : 'border-line bg-elevated/85 text-ink-3 hover:border-line-strong hover:text-ink-2'
           )
         "
         @click="ui.searchModalOpen = true"
       >
-        <Search class="h-3.5 w-3.5 shrink-0" />
-        <span class="flex-1 truncate text-left">搜索漫画、作者…</span>
+        <Search class="h-4 w-4 shrink-0 sm:h-3.5 sm:w-3.5" />
+        <span class="hidden flex-1 truncate text-left sm:inline">搜索漫画、作者…</span>
         <kbd
           :class="
             cn(
@@ -138,7 +144,7 @@ onUnmounted(() => {
         </kbd>
       </button>
 
-      <div class="ml-auto flex items-center gap-2">
+      <div class="flex shrink-0 items-center gap-2 sm:ml-auto">
         <!-- Theme cycle -->
         <button
           type="button"

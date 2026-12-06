@@ -188,18 +188,18 @@ const periods: Array<{ id: 'day' | 'week' | 'month' | 'total'; label: string }> 
       <div
         class="relative mx-auto flex max-w-[1440px] flex-col gap-6 px-4 pb-6 pt-5 sm:px-6 md:flex-row md:items-end lg:px-8 lg:pb-8 lg:pt-8"
       >
-        <!-- Crisp 3:4 Foreground Cover -->
+        <!-- Crisp Wide Banner Preview matching upstream ~2:1 aspect -->
         <RouterLink
           :to="`/comic/${currentBanner.path_word}`"
           :target="targetAttr"
           :rel="relAttr"
-          class="group mx-auto w-44 shrink-0 overflow-hidden rounded-xl border border-white/20 shadow-panel sm:w-52 md:mx-0 lg:w-56"
+          class="group mx-auto w-full max-w-md shrink-0 overflow-hidden rounded-xl border border-white/20 shadow-panel md:mx-0 md:w-[360px] lg:w-[440px]"
         >
           <SmartImage
             :src="currentBanner.cover"
             :alt="currentBanner.title"
             eager
-            wrapper-class="aspect-[3/4]"
+            wrapper-class="aspect-[16/8]"
             img-class="transition-transform duration-500 group-hover:scale-[1.03]"
           />
         </RouterLink>
