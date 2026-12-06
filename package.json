@@ -1,0 +1,43 @@
+{
+  "name": "copymanga-vue",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "packageManager": "pnpm@12.26.0",
+  "engines": {
+    "node": ">=22.12.0"
+  },
+  "scripts": {
+    "dev": "vite",
+    "build": "vue-tsc --noEmit && tsc -p tsconfig.worker.json --noEmit && vite build",
+    "preview": "vite preview",
+    "lint": "oxlint src server tests",
+    "test": "vitest run",
+    "size": "node scripts/check-size.mjs",
+    "worker:types": "wrangler types",
+    "worker:dev": "wrangler dev",
+    "worker:deploy": "pnpm build && wrangler deploy",
+    "worker:secret": "wrangler secret put COPYMANGA_TOKEN"
+  },
+  "dependencies": {
+    "lucide-vue-next": "^1.0.0",
+    "pinia": "^4.1.0",
+    "vue": "^3.5.47",
+    "vue-router": "^5.6.1"
+  },
+  "devDependencies": {
+    "@cloudflare/vite-plugin": "^1.72.1",
+    "@tailwindcss/vite": "^4.3.5",
+    "@types/node": "^26.6.11",
+    "@vitejs/plugin-vue": "^6.1.1",
+    "@vue/test-utils": "^2.6.0",
+    "happy-dom": "^21.0.4",
+    "oxlint": "^1.96.0",
+    "tailwindcss": "^4.3.5",
+    "typescript": "^7.0.2",
+    "vite": "^8.4.1",
+    "vitest": "^5.1.2",
+    "vue-tsc": "^3.4.0",
+    "wrangler": "^4.171.0"
+  }
+}

@@ -1,0 +1,76 @@
+<!doctype html>
+<html lang="zh-CN" class="dark">
+  <head>
+    <meta charset="UTF-8" />
+    <link rel="icon" type="image/svg+xml" href="/favicon.svg?v=1" />
+    <link rel="manifest" href="/manifest.webmanifest" />
+    <meta name="mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="referrer" content="no-referrer" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+    <meta name="color-scheme" content="dark light" />
+    <meta name="theme-color" content="#191A1C" />
+    <meta
+      name="description"
+      content="CopyManga Vue — 现代化的无广告、极速、沉浸式漫画阅读与探索客户端。"
+    />
+    <title>CopyManga · 拷贝漫画</title>
+    <script>
+      (function () {
+        var p = location.pathname;
+        var label =
+          /^\/comic\/[^/]+\/chapter\//.test(p) ? '漫画阅读' :
+          /^\/comic\//.test(p) ? '漫画详情' :
+          p === '/rank' ? '排行榜' :
+          p === '/comics' ? '发现漫画' :
+          p === '/bookshelf' ? '我的书架' :
+          p === '/history' || p === '/web/person/liulan' ? '阅读历史' :
+          p === '/search' ? '搜索漫画' :
+          p === '/topic' ? '漫画专题' :
+          p === '/filter' ? '分类索引' :
+          p === '/recommend' ? '编辑推荐' :
+          p === '/newest' ? '全新上架' :
+          p === '/person' || p === '/web/person/home' ? '个人中心' : '';
+        if (label) document.title = label + ' - CopyManga 拷贝漫画';
+      })();
+    </script>
+    <style>
+      html { background-color: #191A1C; }
+      html.light { background-color: #F4F5F7; }
+      html.amoled { background-color: #0B0C0E; }
+    </style>
+    <script>
+      (function () {
+        try {
+          var raw = localStorage.getItem('copymanga_vue_theme');
+          var theme = 'dark';
+          if (raw) {
+            var parsed = JSON.parse(raw);
+            var candidate = parsed && typeof parsed.theme === 'string' ? parsed.theme : '';
+            if (candidate === 'light' || candidate === 'amoled' || candidate === 'dark') {
+              theme = candidate;
+            }
+          }
+          var root = document.documentElement;
+          root.classList.remove('dark', 'light', 'amoled');
+          root.classList.add(theme);
+          root.setAttribute('data-theme', theme);
+          root.style.colorScheme = theme === 'light' ? 'light' : 'dark';
+          var meta = document.querySelector('meta[name="theme-color"]');
+          if (meta) {
+            meta.setAttribute(
+              'content',
+              theme === 'light' ? '#F4F5F7' : theme === 'amoled' ? '#0B0C0E' : '#191A1C'
+            );
+          }
+        } catch (e) {
+          document.documentElement.classList.add('dark');
+        }
+      })();
+    </script>
+  </head>
+  <body>
+    <div id="app"></div>
+    <script type="module" src="/src/main.ts"></script>
+  </body>
+</html>
