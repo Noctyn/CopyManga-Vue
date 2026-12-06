@@ -1,0 +1,14 @@
+{
+  "enforced": {
+    "criticalJsGzipBytes": 105000,
+    "cssGzipBytes": 16000,
+    "totalJsGzipBytes": 180000,
+    "totalAssetsGzipBytes": 196000
+  },
+  "targets": {
+    "criticalJsGzipBytes": 97280,
+    "cssGzipBytes": 15000,
+    "totalJsGzipBytes": 160000,
+    "totalAssetsGzipBytes": 175000
+  }
+}

@@ -1,0 +1,17 @@
+{
+  "name": "CopyManga Vue · 拷贝漫画",
+  "short_name": "CopyManga",
+  "description": "现代化的无广告、极速、沉浸式漫画阅读与探索客户端。",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#191A1C",
+  "theme_color": "#191A1C",
+  "icons": [
+    {
+      "src": "/favicon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}
