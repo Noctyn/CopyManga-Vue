@@ -8,6 +8,9 @@
     "not_found_handling": "single-page-application",
     "run_worker_first": ["/api/*", "/proxy-api/*", "/comicdetail/*", "/assets/*"]
   },
+  "routes": [
+    { "pattern": "manga-vue.mih.ccwu.cc", "custom_domain": true }
+  ],
   "workers_dev": true,
   "preview_urls": true,
   "observability": {
