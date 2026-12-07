@@ -1,0 +1,95 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: pnpm/action-setup@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm lint
+      - run: pnpm test
+      - run: pnpm build
+      - run: pnpm size --strict-targets
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: dist
+          path: dist
+          retention-days: 3
+
+  deploy:
+    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+    needs: verify
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: pnpm/action-setup@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+
+      - run: pnpm install --frozen-lockfile
+
+      - uses: actions/download-artifact@v4
+        with:
+          name: dist
+          path: dist
+
+      - name: Check deploy credentials
+        id: creds
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+        run: |
+          if [ -z "$CLOUDFLARE_API_TOKEN" ]; then
+            echo "::warning::CLOUDFLARE_API_TOKEN is not configured; skipping the deploy job."
+            echo "skip=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "skip=false" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Deploy to Cloudflare Workers
+        if: steps.creds.outputs.skip == 'false'
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+        run: pnpm exec wrangler deploy --config dist/copymanga_vue/wrangler.json
+
+      - name: Verify the live build matches the artifact
+        if: steps.creds.outputs.skip == 'false'
+        run: |
+          set -u
+          expected=$(grep -o 'assets/index-[A-Za-z0-9_-]*\.js' dist/client/index.html | head -1)
+          echo "artifact entry: $expected"
+          live=""
+          for i in $(seq 1 6); do
+            live=$(curl -fsS "https://manga-vue.mih.ccwu.cc/?cachebust=$RANDOM$i" \
+              | grep -o 'assets/index-[A-Za-z0-9_-]*\.js' | head -1 || true)
+            echo "attempt $i: live entry ${live:-<none>}"
+            if [ "$live" = "$expected" ]; then
+              echo "::notice::live build matches the artifact"
+              exit 0
+            fi
+            sleep 20
+          done
+          echo "::error::live build ($live) never matched the artifact ($expected)."
+          exit 1
