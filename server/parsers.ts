@@ -166,6 +166,10 @@ export function parseComicDetail(html: string, pathWord: string): ComicDetailRes
 
   const collectMatch = html.match(/collect\('([a-f0-9-]+)'\)/i);
   const introMatch = html.match(/<p class="intro"[^>]*>([\s\S]*?)<\/p>/i);
+  const dntMatch =
+    html.match(/<span[^>]*id="dnt"[^>]*value="(\d+)"/i) ||
+    html.match(/id="dnt"[^>]*value="(\d+)"/i);
+  const dnt = dntMatch ? Number.parseInt(dntMatch[1], 10) || 9 : 9;
 
   return {
     path_word: pathWord,
@@ -179,7 +183,7 @@ export function parseComicDetail(html: string, pathWord: string): ComicDetailRes
     theme: tagMatches.map((m) => ({ path_word: m[1], name: m[2].trim() })),
     comic_id: collectMatch ? collectMatch[1] : '',
     description: introMatch ? introMatch[1].replace(/<[^>]+>/g, '').trim() : '',
-    dnt: 9,
+    dnt,
     ccz: '0p0zzpvv.nmn.oop'
   };
 }

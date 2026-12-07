@@ -189,11 +189,32 @@ export async function handleProxy(request: Request, ctx: ProxyContext): Promise<
 
     /* --------------------- /comicdetail/:path/chapters ------------------ */
     if (pathname.startsWith('/comicdetail/') && pathname.endsWith('/chapters')) {
+      const sharedChaptersKey = `${pathname}${search}:shared`;
+      if (!ctx.shared) {
+        const sharedHit = await store.get(sharedChaptersKey);
+        if (sharedHit) {
+          return new Response(sharedHit, {
+            headers: {
+              ...JSON_HEADERS,
+              'Cache-Control': 'private, max-age=60',
+              Vary: 'Authorization'
+            }
+          });
+        }
+      }
+
+      const pathWord = pathname.slice('/comicdetail/'.length, -'/chapters'.length);
+      const dnts = request.headers.get('dnts')?.trim() || '9';
+
       const fetchRaw = (token?: string) =>
         fetchText(`${WEB_HOST}${pathname}`, {
           'User-Agent': USER_AGENT,
-          dnts: '9',
+          dnts,
           platform: '2',
+          Accept: 'application/json, text/javascript, */*; q=0.01',
+          'Accept-Language': 'zh-CN,zh;q=0.9,en;q=0.8',
+          Referer: `${WEB_HOST}/comic/${pathWord}`,
+          'X-Requested-With': 'XMLHttpRequest',
           ...forwardedHeaders(ctx.clientIp),
           ...(token ? { Authorization: `Token ${token}`, Cookie: `token=${token}; webp=1` } : {})
         });
@@ -217,22 +238,26 @@ export async function handleProxy(request: Request, ctx: ProxyContext): Promise<
       let { text } = await fetchRaw(ctx.token);
       let chapters = await countChapters(text);
 
-      if (chapters === 0 && ctx.fallbackToken && ctx.token !== ctx.fallbackToken) {
+      if ((chapters === null || chapters === 0) && ctx.fallbackToken && ctx.token !== ctx.fallbackToken) {
         text = (await fetchRaw(ctx.fallbackToken)).text;
         chapters = await countChapters(text);
       }
 
-      const cacheable = chapters !== null && chapters > 0;
-      if (chapters === null || (chapters === 0 && !ctx.token)) {
+      if ((chapters === null || chapters === 0) && ctx.token) {
+        text = (await fetchRaw(undefined)).text;
+        chapters = await countChapters(text);
+      }
+
+      if (chapters === null || chapters === 0) {
         return json({ code: 502, message: '章节目录暂不可用，请稍后重试', results: null }, 502);
       }
 
-      if (ctx.shared && cacheable) await store.set(key, text, 300);
+      await store.set(sharedChaptersKey, text, 300);
 
       return new Response(text, {
         headers: {
           ...JSON_HEADERS,
-          'Cache-Control': ctx.shared && cacheable ? 'public, max-age=300' : 'private, no-store',
+          'Cache-Control': ctx.shared ? 'public, max-age=300' : 'private, max-age=60',
           Vary: 'Authorization'
         }
       });

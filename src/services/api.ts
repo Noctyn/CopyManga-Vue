@@ -368,17 +368,39 @@ export async function fetchComicDetail(pathWord: string): Promise<ComicDetail> {
   return results;
 }
 
+export function countCatalogChapters(catalog: ChaptersCatalog | null | undefined): number {
+  if (!catalog?.groups) return 0;
+  return Object.values(catalog.groups).reduce(
+    (sum, group) => sum + (group?.chapters?.length || 0),
+    0
+  );
+}
+
+export interface FetchChaptersOptions {
+  token?: string;
+  force?: boolean;
+  dnt?: number;
+}
+
 export async function fetchComicChapters(
   pathWord: string,
-  token?: string
+  tokenOrOptions?: string | FetchChaptersOptions
 ): Promise<ChaptersCatalog> {
-  const activeToken = token || getStoredToken();
+  const opts = typeof tokenOrOptions === 'string' ? { token: tokenOrOptions } : (tokenOrOptions ?? {});
+  const activeToken = opts.token || getStoredToken();
+  const force = opts.force ?? false;
+  const dnt = opts.dnt ?? 9;
   const cacheKey = `chaps:${pathWord}:${accountScope(activeToken)}`;
-  const cached = getClientCache<ChaptersCatalog>(cacheKey);
-  if (cached) return cached;
+
+  if (force) {
+    clientMemoryCache.delete(cacheKey);
+  } else {
+    const cached = getClientCache<ChaptersCatalog>(cacheKey);
+    if (cached) return cached;
+  }
 
   const headers: Record<string, string> = {
-    dnts: '9',
+    dnts: String(dnt),
     platform: '2'
   };
   if (activeToken) {
@@ -386,9 +408,13 @@ export async function fetchComicChapters(
   }
 
   const payload = await request<string>(`/comicdetail/${encodeURIComponent(pathWord)}/chapters`, {
-    headers
+    headers,
+    ...(force ? { cache: 'no-store' as RequestCache } : {})
   });
   const decrypted = await decryptAES<ChaptersCatalog>(payload);
+  if (countCatalogChapters(decrypted) === 0) {
+    throw new ApiError('章节目录暂不可用，请稍后重试', 502, 502);
+  }
   setClientCache(cacheKey, decrypted, 300);
   return decrypted;
 }

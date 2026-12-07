@@ -249,12 +249,15 @@ watch(
     fetchComicChapters(pw)
       .then((cat) => {
         if (myToken !== loadToken || !cat) return;
-        const chapters = [
-          ...(cat.groups.default?.chapters || []),
-          ...(cat.groups.tankobon?.chapters || []),
-          ...(cat.groups.kerapeji?.chapters || []),
-          ...(cat.groups.karapeji?.chapters || [])
-        ];
+        const orderedKeys = ['default', 'tankobon', 'kerapeji', 'karapeji'];
+        const seen = new Set<string>();
+        const chapters: ChapterItem[] = [];
+        for (const key of [...orderedKeys, ...Object.keys(cat.groups)]) {
+          if (seen.has(key)) continue;
+          seen.add(key);
+          const list = cat.groups[key]?.chapters;
+          if (list?.length) chapters.push(...list);
+        }
         allChapters.value = chapters;
         const active = chapters.find((c) => c.id === chUuid);
         if (active) currentChapter.value = active;

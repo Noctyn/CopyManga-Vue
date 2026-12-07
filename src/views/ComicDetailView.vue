@@ -22,6 +22,7 @@ import {
 import {
   fetchComicDetail,
   fetchComicChapters,
+  countCatalogChapters,
   toggleBookshelfCollect,
   fetchAllBookshelf,
   fetchComicCloudQuery,
@@ -52,6 +53,7 @@ const pathWord = computed(() => String(route.params.path_word || ''));
 const detail = ref<ComicDetail | null>(null);
 const chapters = ref<ChaptersCatalog | null>(null);
 const chaptersFailed = ref(false);
+const chaptersRetrying = ref(false);
 const activeGroup = ref('default');
 const ascending = ref(true);
 const chapterSearch = ref('');
@@ -79,10 +81,14 @@ const relAttr = computed(() => (ui.openInNewTab ? 'noopener noreferrer' : undefi
 function applyCatalog(catalog: ChaptersCatalog) {
   chapters.value = catalog;
   chaptersFailed.value = false;
-  const keys = Object.keys(catalog.groups);
-  if (keys.length > 0 && !catalog.groups.default) {
-    activeGroup.value = keys[0];
+  if (catalog.groups.default?.chapters?.length) {
+    activeGroup.value = 'default';
+    return;
   }
+  const firstNonEmpty = Object.keys(catalog.groups).find(
+    (key) => (catalog.groups[key]?.chapters?.length || 0) > 0
+  );
+  activeGroup.value = firstNonEmpty || 'default';
 }
 
 let requestSeq = 0;
@@ -96,6 +102,9 @@ watch(
     error.value = null;
     chapters.value = null;
     chaptersFailed.value = false;
+    chaptersRetrying.value = false;
+    activeGroup.value = 'default';
+    chapterSearch.value = '';
 
     try {
       const [det, chaps, cloudQuery] = await Promise.all([
@@ -147,11 +156,21 @@ watch(
   { immediate: true }
 );
 
-function reloadChapters() {
-  if (!pathWord.value) return;
-  fetchComicChapters(pathWord.value).then(applyCatalog, () => {
+async function reloadChapters() {
+  if (!pathWord.value || chaptersRetrying.value) return;
+  chaptersRetrying.value = true;
+  chaptersFailed.value = false;
+  try {
+    const catalog = await fetchComicChapters(pathWord.value, {
+      force: true,
+      dnt: detail.value?.dnt
+    });
+    applyCatalog(catalog);
+  } catch {
     chaptersFailed.value = true;
-  });
+  } finally {
+    chaptersRetrying.value = false;
+  }
 }
 
 async function share() {
@@ -205,21 +224,56 @@ const effectiveProgress = computed(
       : null)
 );
 
-const firstChapterId = computed(() => chapters.value?.groups.default?.chapters[0]?.id);
+const hasAnyChapters = computed(() => countCatalogChapters(chapters.value) > 0);
+const groupKeyMap: Record<number, string> = { 1: 'default', 2: 'tankobon', 3: 'karapeji' };
+const defaultGroupLabels: Record<string, string> = {
+  default: '话',
+  tankobon: '卷',
+  karapeji: '番外'
+};
+
+const resolvedGroupTabs = computed(() => {
+  const groups = chapters.value?.groups;
+  if (!groups) return [];
+
+  const labelByKey: Record<string, string> = { ...defaultGroupLabels };
+  for (const typeItem of chapters.value?.build?.type || []) {
+    const mappedKey = groupKeyMap[typeItem.id];
+    if (mappedKey && typeItem.name) {
+      labelByKey[mappedKey] = typeItem.name;
+    }
+  }
+
+  const orderedKeys = ['default', 'tankobon', 'karapeji'];
+  const seen = new Set<string>();
+  const tabs: Array<{ key: string; label: string; count: number }> = [];
+
+  for (const key of [...orderedKeys, ...Object.keys(groups)]) {
+    if (seen.has(key)) continue;
+    seen.add(key);
+    const group = groups[key];
+    const len = group?.chapters?.length || 0;
+    if (!group || len === 0) continue;
+    tabs.push({
+      key,
+      label: labelByKey[key] || group.name || key,
+      count: group.count || len
+    });
+  }
+  return tabs;
+});
+
+const firstChapterId = computed(
+  () =>
+    chapters.value?.groups.default?.chapters[0]?.id ||
+    (resolvedGroupTabs.value[0]
+      ? chapters.value?.groups[resolvedGroupTabs.value[0].key]?.chapters[0]?.id
+      : undefined)
+);
 const targetChapterId = computed(
   () => effectiveProgress.value?.chapterId || firstChapterId.value
 );
 const completed = computed(() => isCompletedStatus(detail.value?.status));
-
-const groupTabs = computed(
-  () =>
-    chapters.value?.build.type || [
-      { id: 1, name: '话' },
-      { id: 2, name: '卷' },
-      { id: 3, name: '番外' }
-    ]
-);
-const groupKeyMap: Record<number, string> = { 1: 'default', 2: 'tankobon', 3: 'karapeji' };
 </script>
 
 <template>
@@ -483,29 +537,23 @@ const groupKeyMap: Record<number, string> = { 1: 'default', 2: 'tankobon', 3: 'k
             class="flex flex-col gap-3 border-b border-line p-4 sm:flex-row sm:items-center sm:justify-between"
           >
             <div class="flex flex-wrap items-center gap-1.5">
-              <template v-for="tab in groupTabs" :key="tab.id">
-                <button
-                  v-if="chapters?.groups[groupKeyMap[tab.id] || 'default']?.chapters.length"
-                  type="button"
-                  :class="
-                    cn(
-                      'rounded-lg px-3 py-1.5 text-caption font-medium transition',
-                      activeGroup === (groupKeyMap[tab.id] || 'default')
-                        ? 'bg-accent text-on-accent'
-                        : 'bg-elevated text-ink-2 hover:text-ink'
-                    )
-                  "
-                  @click="activeGroup = groupKeyMap[tab.id] || 'default'"
-                >
-                  {{ tab.name }}
-                  <span class="ml-1 text-micro tabular-nums">
-                    {{
-                      chapters?.groups[groupKeyMap[tab.id] || 'default']?.count ||
-                      chapters?.groups[groupKeyMap[tab.id] || 'default']?.chapters.length
-                    }}
-                  </span>
-                </button>
-              </template>
+              <button
+                v-for="tab in resolvedGroupTabs"
+                :key="tab.key"
+                type="button"
+                :class="
+                  cn(
+                    'rounded-lg px-3 py-1.5 text-caption font-medium transition',
+                    activeGroup === tab.key
+                      ? 'bg-accent text-on-accent'
+                      : 'bg-elevated text-ink-2 hover:text-ink'
+                  )
+                "
+                @click="activeGroup = tab.key"
+              >
+                {{ tab.label }}
+                <span class="ml-1 text-micro tabular-nums">{{ tab.count }}</span>
+              </button>
             </div>
 
             <div class="flex items-center gap-2">
@@ -560,15 +608,24 @@ const groupKeyMap: Record<number, string> = { 1: 'default', 2: 'tankobon', 3: 'k
 
           <div v-if="chapterList.length === 0" class="py-16 text-center">
             <p class="text-caption text-ink-3">
-              {{ chaptersFailed ? '章节目录加载失败，请重试' : '未找到匹配的章节' }}
+              {{ chaptersFailed || !hasAnyChapters ? '章节目录加载失败，请重试' : '未找到匹配的章节' }}
             </p>
             <button
-              v-if="chaptersFailed"
+              v-if="chaptersFailed || !hasAnyChapters"
               type="button"
-              class="mt-3 rounded-lg bg-accent px-3.5 py-1.5 text-caption font-semibold text-on-accent"
+              :disabled="chaptersRetrying"
+              class="mt-3 rounded-lg bg-accent px-3.5 py-1.5 text-caption font-semibold text-on-accent transition hover:bg-accent-hi disabled:opacity-50"
               @click="reloadChapters"
             >
-              重试
+              {{ chaptersRetrying ? '重新加载中…' : '重试' }}
+            </button>
+            <button
+              v-else-if="chapterSearch.trim()"
+              type="button"
+              class="mt-3 rounded-lg border border-line bg-elevated px-3.5 py-1.5 text-caption font-medium text-ink-2 transition hover:text-ink"
+              @click="chapterSearch = ''"
+            >
+              清空搜索
             </button>
           </div>
 

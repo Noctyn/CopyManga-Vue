@@ -4,6 +4,7 @@ import {
   ApiError,
   clearClientCache,
   describeApiError,
+  fetchComicChapters,
   fetchComicDetail
 } from '@/services/api';
 
@@ -53,5 +54,67 @@ describe('API client transport, coalescing, and account isolation', () => {
     expect(describeApiError(new ApiError('Rate limited', 429))).toContain('过于频繁');
     expect(describeApiError(new ApiError('Bad gateway', 502))).toContain('暂时不可用');
     expect(describeApiError(new ApiError('网络连接异常', 0))).toContain('网络连接异常');
+  });
+
+  it('rejects empty chapter catalogs without caching and allows retry to succeed', async () => {
+    const key = await crypto.subtle.importKey(
+      'raw',
+      new TextEncoder().encode('0p0zzpvv.nmn.oop'),
+      { name: 'AES-CBC' },
+      false,
+      ['encrypt']
+    );
+    const enc = async (obj: unknown) => {
+      const iv = '1234567890abcdef';
+      const buf = await crypto.subtle.encrypt(
+        { name: 'AES-CBC', iv: new TextEncoder().encode(iv) },
+        key,
+        new TextEncoder().encode(JSON.stringify(obj))
+      );
+      return (
+        iv +
+        Array.from(new Uint8Array(buf))
+          .map((b) => b.toString(16).padStart(2, '0'))
+          .join('')
+      );
+    };
+
+    const emptyPayload = JSON.stringify({
+      code: 200,
+      results: await enc({
+        build: { path_word: 'demo', type: [{ id: 1, name: '话' }] },
+        groups: { default: { path_word: 'default', count: 0, chapters: [] } }
+      })
+    });
+    const validPayload = JSON.stringify({
+      code: 200,
+      results: await enc({
+        build: { path_word: 'demo', type: [{ id: 1, name: '话' }] },
+        groups: {
+          default: {
+            path_word: 'default',
+            count: 1,
+            chapters: [{ id: 'ch1', name: '第1话', type: 1 }]
+          }
+        }
+      })
+    });
+
+    const fetchMock = vi
+      .fn()
+      .mockResolvedValueOnce(new Response(emptyPayload, { status: 200 }))
+      .mockResolvedValueOnce(new Response(validPayload, { status: 200 }));
+    globalThis.fetch = fetchMock as unknown as typeof fetch;
+
+    await expect(fetchComicChapters('demo')).rejects.toMatchObject({ status: 502 });
+
+    const retryCatalog = await fetchComicChapters('demo');
+    expect(retryCatalog.groups.default?.chapters).toHaveLength(1);
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+
+    // Non-empty catalog is cached for subsequent reads
+    const cachedCatalog = await fetchComicChapters('demo');
+    expect(cachedCatalog.groups.default?.chapters).toHaveLength(1);
+    expect(fetchMock).toHaveBeenCalledTimes(2);
   });
 });
