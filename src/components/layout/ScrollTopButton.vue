@@ -25,7 +25,7 @@ onUnmounted(() => {
 <template>
   <Transition
     enter-active-class="transition duration-200 ease-out"
-    enter-from-class="translate-y-2 opacity-0"
+    enter-from-class="translate-y-3 opacity-0"
     enter-to-class="translate-y-0 opacity-100"
     leave-active-class="transition duration-150 ease-in"
     leave-from-class="opacity-100"
@@ -35,7 +35,7 @@ onUnmounted(() => {
       v-if="visible"
       type="button"
       aria-label="回到顶部"
-      class="fixed bottom-20 right-4 z-40 flex h-10 w-10 items-center justify-center rounded-xl border border-line-strong bg-surface/95 text-ink-2 shadow-panel backdrop-blur-md transition hover:border-accent/60 hover:text-accent md:bottom-6 md:right-6"
+      class="glass-bar fixed bottom-[calc(5.5rem+env(safe-area-inset-bottom))] right-4 z-30 flex h-11 w-11 items-center justify-center rounded-full text-ink-2 transition hover:scale-105 hover:text-accent lg:bottom-6 lg:right-6"
       @click="scrollTop"
     >
       <ArrowUp class="h-4 w-4" />

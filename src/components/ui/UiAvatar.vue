@@ -31,7 +31,7 @@ const initial = computed(() => {
 
 const bgStyle = computed(() => {
   const hue = hashHue(props.name || 'user');
-  return { backgroundColor: `hsl(${hue} 45% 32%)` };
+  return { backgroundColor: `hsl(${hue} 58% 42%)` };
 });
 </script>
 
@@ -39,7 +39,7 @@ const bgStyle = computed(() => {
   <div
     :class="
       cn(
-        'relative flex shrink-0 items-center justify-center overflow-hidden rounded-full bg-elevated text-caption font-bold text-media-ink',
+        'relative flex shrink-0 select-none items-center justify-center overflow-hidden rounded-full bg-elevated text-xs font-bold text-white ring-1 ring-line',
         className
       )
     "

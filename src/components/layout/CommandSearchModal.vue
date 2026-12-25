@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { nextTick, ref, watch } from 'vue';
 import { useRouter } from 'vue-router';
-import { Search, X, ArrowRight, Clock, Loader2, Trash2 } from 'lucide-vue-next';
+import { Search, X, ArrowRight, Clock, Loader2, Trash2, CornerDownLeft } from 'lucide-vue-next';
 import { searchComics } from '@/services/api';
 import type { ComicItem } from '@/services/types';
 import { useUiStore } from '@/stores/ui';
@@ -101,40 +101,40 @@ function onKeydown(e: KeyboardEvent) {
   <UiModal
     :open="open"
     hide-close
-    panel-class="max-w-xl"
+    placement="top"
+    panel-class="max-w-2xl p-0"
     aria-label="快速搜索漫画"
     @close="emit('close')"
   >
-    <div class="flex items-center gap-2.5 border-b border-line px-4 py-3">
-      <Search class="h-4.5 w-4.5 shrink-0 text-accent" />
+    <div class="flex items-center gap-3 border-b border-line px-4 py-3.5 sm:px-5">
+      <Search class="h-5 w-5 shrink-0 text-accent" />
       <input
         ref="inputRef"
         v-model="query"
         type="text"
-        placeholder="搜索漫画名称、作者… (回车查看选中或全部结果)"
+        placeholder="搜索漫画名称、作者…"
         aria-label="全局快速搜索"
-        class="h-8 flex-1 bg-transparent text-body text-ink placeholder:text-ink-3 focus:outline-none"
+        class="h-8 min-w-0 flex-1 bg-transparent text-[15px] text-ink placeholder:text-ink-3 focus:outline-none"
         @keydown="onKeydown"
       />
-      <Loader2 v-if="loading" class="h-4 w-4 animate-spin text-ink-3" />
+      <Loader2 v-if="loading" class="h-4 w-4 shrink-0 animate-spin text-accent" />
       <button
         v-if="query"
         type="button"
         aria-label="清空输入"
-        class="rounded-md p-1 text-ink-3 transition hover:bg-elevated hover:text-ink"
+        class="flex h-7 w-7 shrink-0 items-center justify-center rounded-full text-ink-3 transition hover:bg-elevated hover:text-ink"
         @click="query = ''"
       >
         <X class="h-3.5 w-3.5" />
       </button>
       <kbd
-        class="hidden rounded border border-line bg-elevated px-1.5 py-0.5 text-micro text-ink-3 sm:inline-block"
+        class="hidden shrink-0 rounded-md bg-elevated px-2 py-1 text-[10px] font-semibold tracking-wider text-ink-3 sm:inline-block"
       >
         ESC
       </kbd>
     </div>
 
-    <div class="max-h-[24rem] overflow-y-auto p-3 custom-scroll">
-      <!-- Live results -->
+    <div class="max-h-[min(58vh,26rem)] overflow-y-auto p-3">
       <template v-if="query.trim()">
         <div v-if="results.length > 0" class="space-y-1">
           <button
@@ -143,8 +143,10 @@ function onKeydown(e: KeyboardEvent) {
             type="button"
             :class="
               cn(
-                'flex w-full items-center gap-3 rounded-xl px-2.5 py-2 text-left transition',
-                idx === activeIdx ? 'bg-accent-soft text-ink' : 'hover:bg-elevated'
+                'flex w-full items-center gap-3 rounded-2xl px-3 py-2.5 text-left transition-all duration-150',
+                idx === activeIdx
+                  ? 'bg-accent-soft ring-1 ring-accent/25'
+                  : 'hover:bg-elevated'
               )
             "
             @mouseenter="activeIdx = idx"
@@ -153,55 +155,69 @@ function onKeydown(e: KeyboardEvent) {
             <SmartImage
               :src="item.cover"
               :alt="item.name"
-              wrapper-class="aspect-[3/4] w-10 shrink-0 rounded-md"
+              wrapper-class="aspect-[3/4] w-11 shrink-0 rounded-lg"
             />
             <div class="min-w-0 flex-1">
-              <p class="truncate text-small font-semibold text-ink">{{ item.name }}</p>
-              <p class="mt-0.5 truncate text-caption text-ink-3">
+              <p class="truncate text-sm font-semibold text-ink">{{ item.name }}</p>
+              <p class="mt-0.5 truncate text-xs text-ink-3">
                 {{ item.author?.map((a) => a.name).join(' / ') || 'CopyManga 收录作品' }}
               </p>
             </div>
-            <ArrowRight class="h-4 w-4 shrink-0 text-ink-3" />
+            <span
+              v-if="idx === activeIdx"
+              class="hidden items-center gap-1 rounded-md bg-surface px-1.5 py-0.5 text-[10px] text-accent sm:inline-flex"
+            >
+              <CornerDownLeft class="h-3 w-3" />
+              打开
+            </span>
+            <ArrowRight v-else class="h-4 w-4 shrink-0 text-ink-3" />
           </button>
 
           <button
             type="button"
-            class="mt-2 flex w-full items-center justify-center gap-1.5 rounded-xl border border-line bg-elevated py-2.5 text-caption font-medium text-accent transition hover:border-accent/50"
+            class="mt-2 flex w-full items-center justify-center gap-1.5 rounded-full bg-accent-soft py-2.5 text-xs font-semibold text-accent transition hover:bg-accent/20"
             @click="submitFullSearch()"
           >
-            在完整搜索页查看「{{ query.trim() }}」全部结果
+            查看「{{ query.trim() }}」的全部搜索结果
             <ArrowRight class="h-3.5 w-3.5" />
           </button>
         </div>
 
-        <p v-else-if="!loading" class="py-10 text-center text-caption text-ink-3">
-          未找到与「{{ query.trim() }}」直接匹配的结果，按回车可进入高级搜索
-        </p>
+        <div v-else-if="!loading" class="px-4 py-12 text-center">
+          <p class="text-sm text-ink-2">未找到与「{{ query.trim() }}」直接匹配的联想结果</p>
+          <p class="mt-1.5 text-xs text-ink-3">按回车进入完整搜索页，支持按作者与题材查找</p>
+          <button
+            type="button"
+            class="mt-4 rounded-full bg-accent px-4 py-2 text-xs font-semibold text-on-accent transition hover:bg-accent-hi"
+            @click="submitFullSearch()"
+          >
+            在搜索页继续查找
+          </button>
+        </div>
       </template>
 
-      <!-- Recent searches -->
       <template v-else>
-        <div v-if="ui.recentSearches.length > 0" class="space-y-2 p-1">
-          <div class="flex items-center justify-between text-caption text-ink-3">
-            <span class="flex items-center gap-1.5">
+        <div v-if="ui.recentSearches.length > 0" class="space-y-3 p-2">
+          <div class="flex items-center justify-between text-xs text-ink-3">
+            <span class="flex items-center gap-1.5 font-medium">
               <Clock class="h-3.5 w-3.5" />
               最近搜索
             </span>
             <button
               type="button"
-              class="flex items-center gap-1 text-micro transition hover:text-danger"
+              class="flex items-center gap-1 transition hover:text-danger"
               @click="ui.clearRecentSearches()"
             >
               <Trash2 class="h-3 w-3" />
-              清空
+              清空记录
             </button>
           </div>
-          <div class="flex flex-wrap gap-1.5">
+          <div class="flex flex-wrap gap-2">
             <button
               v-for="term in ui.recentSearches"
               :key="term"
               type="button"
-              class="rounded-lg border border-line bg-elevated px-2.5 py-1 text-caption text-ink-2 transition hover:border-accent/50 hover:text-accent"
+              class="rounded-full bg-elevated px-3.5 py-1.5 text-xs text-ink-2 transition hover:bg-accent-soft hover:text-accent"
               @click="submitFullSearch(term)"
             >
               {{ term }}
@@ -209,11 +225,34 @@ function onKeydown(e: KeyboardEvent) {
           </div>
         </div>
 
-        <p v-else class="py-10 text-center text-caption text-ink-3">
-          输入作品名或作者名，随时按 <kbd class="rounded border border-line px-1">⌘K</kbd> 或
-          <kbd class="rounded border border-line px-1">/</kbd> 唤起
-        </p>
+        <div v-else class="px-4 py-12 text-center">
+          <p class="text-sm font-medium text-ink-2">发现下一部心头好</p>
+          <p class="mt-2 text-xs leading-relaxed text-ink-3">
+            输入作品名或作者名快速联想，也可以按
+            <kbd class="rounded-md bg-elevated px-1.5 py-0.5 text-[11px] text-ink-2">⌘K</kbd>
+            或
+            <kbd class="rounded-md bg-elevated px-1.5 py-0.5 text-[11px] text-ink-2">/</kbd>
+            随时唤起
+          </p>
+        </div>
       </template>
+    </div>
+
+    <div
+      class="hidden items-center justify-between border-t border-line bg-elevated/40 px-5 py-2.5 text-[11px] text-ink-3 sm:flex"
+    >
+      <div class="flex items-center gap-4">
+        <span class="flex items-center gap-1">
+          <kbd class="rounded bg-surface px-1 py-0.5 ring-1 ring-line">↑↓</kbd> 选择
+        </span>
+        <span class="flex items-center gap-1">
+          <kbd class="rounded bg-surface px-1 py-0.5 ring-1 ring-line">↵</kbd> 打开
+        </span>
+        <span class="flex items-center gap-1">
+          <kbd class="rounded bg-surface px-1 py-0.5 ring-1 ring-line">esc</kbd> 关闭
+        </span>
+      </div>
+      <span class="font-medium tracking-wider text-ink-3/80">COPYMANGA SPOTLIGHT</span>
     </div>
   </UiModal>
 </template>

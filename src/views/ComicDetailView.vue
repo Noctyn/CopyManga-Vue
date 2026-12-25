@@ -13,11 +13,11 @@ import {
   Share2,
   Check,
   MessageSquare,
-  PlayCircle,
-  List,
-  LayoutGrid,
   ChevronDown,
-  ChevronUp
+  ChevronUp,
+  ArrowLeft,
+  List,
+  LayoutGrid
 } from 'lucide-vue-next';
 import {
   fetchComicDetail,
@@ -38,6 +38,7 @@ import { usePageTitle } from '@/composables/usePageTitle';
 import { toast } from '@/composables/useToast';
 import SmartImage from '@/components/ui/SmartImage.vue';
 import UiBadge from '@/components/ui/UiBadge.vue';
+import UiButton from '@/components/ui/UiButton.vue';
 import UiSkeleton from '@/components/ui/UiSkeleton.vue';
 import ComicComments from '@/components/manga/ComicComments.vue';
 import { cn, isCompletedStatus } from '@/lib/utils';
@@ -64,6 +65,7 @@ const copied = ref(false);
 const loading = ref(true);
 const error = ref<string | null>(null);
 const descExpanded = ref(false);
+const chaptersExpanded = ref(false);
 const activeTab = ref<'chapters' | 'comments'>('chapters');
 const cloudRecord = ref<{ chapterId: string; chapterName: string } | null>(null);
 
@@ -105,6 +107,7 @@ watch(
     chaptersRetrying.value = false;
     activeGroup.value = 'default';
     chapterSearch.value = '';
+    chaptersExpanded.value = false;
 
     try {
       const [det, chaps, cloudQuery] = await Promise.all([
@@ -216,6 +219,11 @@ const chapterList = computed(() => {
   return list;
 });
 
+const visibleChapterList = computed(() => {
+  if (chaptersExpanded.value || debouncedSearch.value.trim()) return chapterList.value;
+  return chapterList.value.slice(0, 30);
+});
+
 const effectiveProgress = computed(
   () =>
     cloudRecord.value ||
@@ -278,423 +286,528 @@ const completed = computed(() => isCompletedStatus(detail.value?.status));
 
 <template>
   <!-- Loading -->
-  <div v-if="loading" class="space-y-6 pt-4">
-    <UiSkeleton class-name="h-64 w-full rounded-2xl" />
-    <div class="grid grid-cols-1 gap-6 lg:grid-cols-12">
-      <UiSkeleton class-name="h-64 rounded-xl lg:col-span-4" />
-      <UiSkeleton class-name="h-96 rounded-xl lg:col-span-8" />
-    </div>
-  </div>
-
-  <!-- Error -->
-  <div v-else-if="error || !detail" class="flex flex-col items-center justify-center py-24 text-center">
-    <p class="text-body text-danger">{{ error || '未找到该漫画信息' }}</p>
-    <button
-      type="button"
-      class="mt-4 rounded-xl bg-accent px-4 py-2 text-caption font-semibold text-on-accent"
-      @click="router.back()"
-    >
-      返回上一页
-    </button>
-  </div>
-
-  <!-- Detail Page (MangaDex Overlap Banner + Two-Column Workspace) -->
-  <div v-else class="space-y-6">
-    <!-- Full-Bleed Blurred Banner -->
-    <section
-      class="relative -mx-4 -mt-14 overflow-hidden border-b border-line bg-media pt-14 sm:-mx-6 lg:-mx-8"
-    >
-      <img
-        v-if="detail.cover"
-        :src="detail.cover"
-        alt=""
-        referrerpolicy="no-referrer"
-        aria-hidden="true"
-        class="pointer-events-none absolute inset-0 h-full w-full scale-110 object-cover opacity-30 blur-2xl"
-      />
-      <div
-        class="pointer-events-none absolute inset-0 bg-gradient-to-t from-canvas via-black/60 to-black/45"
-      />
-
-      <div
-        class="relative mx-auto flex max-w-[1440px] flex-col gap-6 px-4 pb-7 pt-6 sm:px-6 md:flex-row md:items-end lg:px-8"
-      >
-        <!-- Overlapping Cover -->
-        <div class="mx-auto w-40 shrink-0 sm:w-48 md:mx-0 md:w-52">
-          <div class="overflow-hidden rounded-xl border border-white/20 bg-elevated shadow-panel">
-            <SmartImage
-              :src="detail.cover"
-              :alt="detail.name"
-              eager
-              wrapper-class="aspect-[3/4]"
-            />
-          </div>
-        </div>
-
-        <!-- Primary Title & Actions -->
-        <div class="min-w-0 flex-1 space-y-3 text-center md:text-left">
-          <div>
-            <h1 class="text-2xl font-bold tracking-tight text-white sm:text-display">
-              {{ detail.name }}
-            </h1>
-            <p v-if="detail.alias" class="mt-1 line-clamp-1 text-caption text-white/70">
-              别名：{{ detail.alias }}
-            </p>
-          </div>
-
-          <div class="flex flex-wrap items-center justify-center gap-2 md:justify-start">
-            <UiBadge :tone="completed ? 'complete' : 'ongoing'">
-              {{ detail.status || '连载中' }}
-            </UiBadge>
-            <UiBadge v-if="detail.popular" tone="hot" class="tabular-nums">
-              <Flame class="h-3 w-3 fill-current" />
-              {{ detail.popular }}
-            </UiBadge>
-            <span
-              v-if="detail.datetime_updated"
-              class="flex items-center gap-1 text-caption tabular-nums text-white/75"
-            >
-              <Clock class="h-3 w-3" />
-              {{ detail.datetime_updated }}
-            </span>
-          </div>
-
-          <div class="flex flex-wrap items-center justify-center gap-2.5 pt-2 md:justify-start">
-            <template v-if="targetChapterId">
-              <RouterLink
-                :to="`/comic/${pathWord}/chapter/${targetChapterId}`"
-                :target="targetAttr"
-                :rel="relAttr"
-                class="flex h-10 items-center gap-2 rounded-xl bg-accent px-5 text-small font-semibold text-on-accent transition hover:bg-accent-hi active:scale-[0.99]"
-              >
-                <BookOpen class="h-4 w-4" />
-                {{ effectiveProgress ? `继续阅读 · ${effectiveProgress.chapterName}` : '开始阅读' }}
-              </RouterLink>
-
-              <RouterLink
-                v-if="effectiveProgress && firstChapterId && firstChapterId !== targetChapterId"
-                :to="`/comic/${pathWord}/chapter/${firstChapterId}`"
-                :target="targetAttr"
-                :rel="relAttr"
-                class="flex h-10 items-center gap-1.5 rounded-xl border border-white/20 bg-black/45 px-4 text-caption font-medium text-white backdrop-blur-md transition hover:bg-black/65"
-              >
-                <PlayCircle class="h-4 w-4" />
-                从头开始
-              </RouterLink>
-            </template>
-            <span
-              v-else
-              class="rounded-xl bg-black/40 px-4 py-2 text-caption text-white/70"
-            >
-              {{ chaptersFailed ? '章节暂不可用' : '暂无章节' }}
-            </span>
-
-            <button
-              v-if="detail.comic_id"
-              type="button"
-              :disabled="collectLoading"
-              :class="
-                cn(
-                  'flex h-10 items-center gap-1.5 rounded-xl border px-4 text-caption font-medium backdrop-blur-md transition disabled:opacity-50',
-                  isCollected
-                    ? 'border-accent/50 bg-accent-soft text-accent'
-                    : 'border-white/20 bg-black/45 text-white hover:border-white/35'
-                )
-              "
-              @click="toggleCollect"
-            >
-              <BookmarkCheck v-if="isCollected" class="h-4 w-4" />
-              <Bookmark v-else class="h-4 w-4" />
-              {{ isCollected ? '已在书架' : '加入书架' }}
-            </button>
-
-            <button
-              type="button"
-              class="flex h-10 items-center gap-1.5 rounded-xl border border-white/20 bg-black/45 px-4 text-caption font-medium text-white backdrop-blur-md transition hover:border-white/35"
-              @click="share"
-            >
-              <Check v-if="copied" class="h-4 w-4 text-complete" />
-              <Share2 v-else class="h-4 w-4" />
-              {{ copied ? '已复制' : '分享' }}
-            </button>
-          </div>
+  <div class="w-full">
+    <div v-if="loading" class="space-y-6 pt-24 pb-10 sm:pt-28">
+      <div class="mx-auto max-w-[1200px] px-4 sm:px-6 lg:px-8">
+        <UiSkeleton class-name="h-64 w-full rounded-[28px]" />
+        <div class="mt-6 grid grid-cols-1 gap-6 lg:grid-cols-12">
+          <UiSkeleton class-name="h-96 rounded-3xl lg:col-span-8" />
+          <UiSkeleton class-name="h-64 rounded-3xl lg:col-span-4" />
         </div>
       </div>
-    </section>
+    </div>
 
-    <!-- Two-Column Workspace -->
-    <div class="grid grid-cols-1 items-start gap-6 lg:grid-cols-12">
-      <!-- Left Sticky Metadata Rail -->
-      <aside class="space-y-4 lg:sticky lg:top-20 lg:col-span-4">
-        <div class="panel space-y-4 p-5">
-          <div v-if="detail.author.length > 0" class="space-y-1.5">
-            <h2 class="text-caption font-semibold text-ink-3">作者</h2>
-            <div class="flex flex-wrap gap-1.5">
-              <RouterLink
-                v-for="author in detail.author"
-                :key="author.path_word"
-                :to="`/author/${encodeURIComponent(author.path_word)}/comics`"
-                class="rounded-lg border border-line bg-elevated px-2.5 py-1 text-caption font-medium text-accent transition hover:border-accent/50"
-              >
-                {{ author.name }}
-              </RouterLink>
-            </div>
-          </div>
+    <!-- Error -->
+    <div
+      v-else-if="error || !detail"
+      class="mx-auto flex max-w-md flex-col items-center justify-center px-4 py-32 text-center"
+    >
+      <p class="text-sm font-medium text-danger">{{ error || '未找到该漫画信息' }}</p>
+      <UiButton variant="primary" class="mt-5" @click="router.back()">返回上一页</UiButton>
+    </div>
 
-          <div v-if="detail.theme.length > 0" class="space-y-1.5">
-            <h2 class="text-caption font-semibold text-ink-3">题材标签</h2>
-            <div class="flex flex-wrap gap-1.5">
-              <RouterLink
-                v-for="theme in detail.theme"
-                :key="theme.path_word"
-                :to="`/comics?theme=${encodeURIComponent(theme.path_word)}`"
-                class="rounded-md border border-line bg-elevated px-2 py-0.5 text-caption text-ink-2 transition hover:border-accent/50 hover:text-accent"
-              >
-                {{ theme.name }}
-              </RouterLink>
-            </div>
-          </div>
+    <!-- Detail content -->
+    <div v-else>
+      <!-- Immersive full-bleed hero -->
+      <section
+        class="relative overflow-hidden bg-[#0f111c] pb-8 pt-24 sm:pb-10 sm:pt-28"
+        style="--c-complete: #34d399; --c-ongoing: #38bdf8; --c-hot: #fbbf24"
+      >
+        <img
+          v-if="detail.cover"
+          :src="detail.cover"
+          alt=""
+          referrerpolicy="no-referrer"
+          aria-hidden="true"
+          class="pointer-events-none absolute inset-0 h-full w-full scale-110 object-cover opacity-40 blur-3xl"
+        />
+        <div
+          class="pointer-events-none absolute inset-0 bg-gradient-to-b from-black/80 via-black/60 to-[#0f111c]"
+        />
 
-          <div v-if="detail.description" class="space-y-1.5 border-t border-line pt-3.5">
-            <h2 class="text-caption font-semibold text-ink-3">作品简介</h2>
-            <p
-              :class="
-                cn(
-                  'whitespace-pre-wrap text-caption leading-relaxed text-ink-2',
-                  !descExpanded && 'line-clamp-5'
-                )
-              "
-            >
-              {{ detail.description }}
-            </p>
-            <button
-              v-if="detail.description.length > 140"
-              type="button"
-              class="flex items-center gap-1 text-micro font-medium text-accent hover:text-accent-hi"
-              @click="descExpanded = !descExpanded"
-            >
-              <span>{{ descExpanded ? '收起简介' : '展开全部' }}</span>
-              <ChevronUp v-if="descExpanded" class="h-3 w-3" />
-              <ChevronDown v-else class="h-3 w-3" />
-            </button>
-          </div>
-
-          <div
-            v-if="effectiveProgress"
-            class="flex items-center justify-between gap-2 rounded-xl border border-accent/30 bg-accent-soft p-3 text-caption"
-          >
-            <span class="flex min-w-0 items-center gap-1.5 font-medium text-accent">
-              <BookmarkCheck class="h-4 w-4 shrink-0" />
-              <span class="truncate">看到 {{ effectiveProgress.chapterName }}</span>
-            </span>
-            <span v-if="cloudRecord" class="shrink-0 rounded bg-surface px-1.5 py-0.5 text-micro text-ink-3">
-              云端同步
-            </span>
-          </div>
-        </div>
-      </aside>
-
-      <!-- Right Chapters & Comments -->
-      <div class="space-y-5 lg:col-span-8">
-        <!-- Workspace Tabs -->
-        <div class="flex items-center gap-2 border-b border-line pb-2">
+        <div class="relative mx-auto max-w-[1200px] px-4 sm:px-6 lg:px-8">
           <button
             type="button"
-            :class="
-              cn(
-                'flex items-center gap-1.5 rounded-lg px-3.5 py-2 text-small font-semibold transition',
-                activeTab === 'chapters'
-                  ? 'bg-accent text-on-accent'
-                  : 'text-ink-2 hover:bg-elevated hover:text-ink'
-              )
-            "
-            @click="activeTab = 'chapters'"
+            aria-label="返回上一页"
+            class="mb-6 inline-flex items-center gap-1.5 rounded-full border border-white/15 bg-white/10 px-3.5 py-1.5 text-xs font-medium text-white backdrop-blur-xl transition hover:bg-white/20"
+            @click="router.back()"
           >
-            <BookOpen class="h-4 w-4" />
-            <span>章节目录</span>
+            <ArrowLeft class="h-3.5 w-3.5" />
+            返回
           </button>
-          <button
-            v-if="detail.comic_id"
-            type="button"
-            :class="
-              cn(
-                'flex items-center gap-1.5 rounded-lg px-3.5 py-2 text-small font-semibold transition',
-                activeTab === 'comments'
-                  ? 'bg-accent text-on-accent'
-                  : 'text-ink-2 hover:bg-elevated hover:text-ink'
-              )
-            "
-            @click="activeTab = 'comments'"
-          >
-            <MessageSquare class="h-4 w-4" />
-            <span>漫友讨论</span>
-          </button>
-        </div>
 
-        <!-- Chapters Panel -->
-        <div v-if="activeTab === 'chapters'" class="panel overflow-hidden">
-          <div
-            class="flex flex-col gap-3 border-b border-line p-4 sm:flex-row sm:items-center sm:justify-between"
-          >
-            <div class="flex flex-wrap items-center gap-1.5">
-              <button
-                v-for="tab in resolvedGroupTabs"
-                :key="tab.key"
-                type="button"
+          <div class="flex flex-col items-center gap-6 text-center sm:flex-row sm:items-end sm:gap-8 sm:text-left">
+            <div class="w-32 shrink-0 overflow-hidden rounded-[20px] ring-1 ring-white/20 shadow-panel sm:w-40 lg:w-48">
+              <SmartImage :src="detail.cover" :alt="detail.name" eager wrapper-class="aspect-[3/4]" />
+            </div>
+
+            <div class="min-w-0 flex-1 space-y-4">
+              <div class="flex flex-wrap items-center justify-center gap-2 sm:justify-start">
+                <UiBadge :tone="completed ? 'complete' : 'ongoing'">
+                  {{ detail.status || '连载中' }}
+                </UiBadge>
+                <span
+                  v-if="detail.popular"
+                  class="inline-flex items-center gap-1 rounded-full bg-hot/20 px-2.5 py-0.5 text-xs font-semibold tabular-nums text-hot ring-1 ring-inset ring-hot/25"
+                >
+                  <Flame class="h-3 w-3 fill-current" />
+                  {{ detail.popular }}
+                </span>
+                <span
+                  v-if="detail.datetime_updated"
+                  class="flex items-center gap-1 text-xs tabular-nums text-white/70"
+                >
+                  <Clock class="h-3 w-3" />
+                  {{ detail.datetime_updated }}
+                </span>
+              </div>
+
+              <div>
+                <h1 class="text-2xl font-extrabold leading-tight tracking-tight text-white sm:text-4xl lg:text-5xl">
+                  {{ detail.name }}
+                </h1>
+                <p v-if="detail.alias" class="mt-2 line-clamp-1 text-xs text-white/65 sm:text-sm">
+                  {{ detail.alias }}
+                </p>
+              </div>
+
+              <div v-if="detail.theme.length > 0" class="flex flex-wrap justify-center gap-1.5 sm:justify-start">
+                <RouterLink
+                  v-for="theme in detail.theme.slice(0, 8)"
+                  :key="theme.path_word"
+                  :to="`/comics?theme=${encodeURIComponent(theme.path_word)}`"
+                  class="rounded-full border border-white/15 bg-white/10 px-3 py-1 text-xs text-white/85 backdrop-blur-xl transition hover:border-signal/40 hover:bg-white/20 hover:text-white"
+                >
+                  {{ theme.name }}
+                </RouterLink>
+              </div>
+
+              <div class="flex flex-wrap items-center justify-center gap-2.5 pt-2 sm:justify-start">
+                <template v-if="targetChapterId">
+                  <RouterLink
+                    :to="`/comic/${pathWord}/chapter/${targetChapterId}`"
+                    :target="targetAttr"
+                    :rel="relAttr"
+                    class="inline-flex h-11 max-w-full items-center gap-2 rounded-full bg-signal px-6 text-sm font-bold text-on-signal shadow-glow-sm transition hover:brightness-105 active:scale-[0.98]"
+                  >
+                    <BookOpen class="h-4 w-4 shrink-0" />
+                    <span class="truncate">
+                      {{ effectiveProgress ? `继续阅读 · ${effectiveProgress.chapterName}` : '开始阅读' }}
+                    </span>
+                  </RouterLink>
+
+                  <RouterLink
+                    v-if="effectiveProgress && firstChapterId && firstChapterId !== targetChapterId"
+                    :to="`/comic/${pathWord}/chapter/${firstChapterId}`"
+                    :target="targetAttr"
+                    :rel="relAttr"
+                    class="inline-flex h-11 items-center rounded-full border border-white/20 bg-white/10 px-4 text-xs font-semibold text-white backdrop-blur-xl transition hover:bg-white/20"
+                  >
+                    从头开始
+                  </RouterLink>
+                </template>
+                <span v-else class="rounded-full bg-white/10 px-4 py-2 text-xs text-white/70">
+                  {{ chaptersFailed ? '章节暂不可用' : '暂无章节' }}
+                </span>
+
+                <button
+                  v-if="detail.comic_id"
+                  type="button"
+                  :disabled="collectLoading"
+                  :class="
+                    cn(
+                      'inline-flex h-11 items-center gap-1.5 rounded-full border px-4 text-xs font-semibold backdrop-blur-xl transition disabled:opacity-50',
+                      isCollected
+                        ? 'border-accent/40 bg-accent text-on-accent'
+                        : 'border-white/20 bg-white/10 text-white hover:bg-white/20'
+                    )
+                  "
+                  @click="toggleCollect"
+                >
+                  <BookmarkCheck v-if="isCollected" class="h-4 w-4" />
+                  <Bookmark v-else class="h-4 w-4" />
+                  {{ isCollected ? '已在书架' : '加入书架' }}
+                </button>
+
+                <button
+                  type="button"
+                  aria-label="分享作品"
+                  class="inline-flex h-11 items-center gap-1.5 rounded-full border border-white/20 bg-white/10 px-4 text-xs font-semibold text-white backdrop-blur-xl transition hover:bg-white/20"
+                  @click="share"
+                >
+                  <Check v-if="copied" class="h-4 w-4 text-signal" />
+                  <Share2 v-else class="h-4 w-4" />
+                  {{ copied ? '已复制' : '分享' }}
+                </button>
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+      <div
+        class="pointer-events-none h-10 bg-gradient-to-b from-[#0f111c] to-canvas"
+        aria-hidden="true"
+      />
+
+      <!-- Main workspace: 8 cols content + 4 cols sticky rail -->
+      <div class="mx-auto max-w-[1200px] px-4 pt-6 pb-10 sm:px-6 lg:px-8 lg:pb-14">
+        <div class="grid grid-cols-1 items-start gap-8 lg:grid-cols-12">
+          <div class="min-w-0 space-y-7 lg:col-span-8">
+            <section v-if="detail.description" class="space-y-2.5">
+              <h2 class="flex items-center gap-2.5 text-base font-bold text-ink sm:text-lg">
+                <span class="h-4 w-1 rounded-full bg-accent" />
+                作品简介
+              </h2>
+              <p
                 :class="
                   cn(
-                    'rounded-lg px-3 py-1.5 text-caption font-medium transition',
-                    activeGroup === tab.key
-                      ? 'bg-accent text-on-accent'
-                      : 'bg-elevated text-ink-2 hover:text-ink'
+                    'whitespace-pre-wrap text-sm leading-relaxed text-ink-2',
+                    !descExpanded && 'line-clamp-4'
                   )
                 "
-                @click="activeGroup = tab.key"
               >
-                {{ tab.label }}
-                <span class="ml-1 text-micro tabular-nums">{{ tab.count }}</span>
+                {{ detail.description }}
+              </p>
+              <button
+                v-if="detail.description.length > 140"
+                type="button"
+                class="flex items-center gap-1 text-xs font-semibold text-accent transition hover:text-accent-hi"
+                @click="descExpanded = !descExpanded"
+              >
+                <span>{{ descExpanded ? '收起简介' : '展开全部简介' }}</span>
+                <ChevronUp v-if="descExpanded" class="h-3.5 w-3.5" />
+                <ChevronDown v-else class="h-3.5 w-3.5" />
               </button>
-            </div>
+            </section>
 
-            <div class="flex items-center gap-2">
-              <div class="relative flex-1 sm:flex-none">
-                <Search
-                  class="pointer-events-none absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-ink-3"
-                />
-                <input
-                  v-model="chapterSearch"
-                  placeholder="搜索章节"
-                  class="h-8.5 w-full rounded-lg border border-line bg-elevated pl-8 pr-3 text-caption text-ink transition placeholder:text-ink-3 focus:border-accent/60 sm:w-40"
-                />
-              </div>
+            <!-- Tabs -->
+            <div
+              class="flex w-fit items-center gap-1 rounded-full border border-line bg-elevated/80 p-1"
+              role="tablist"
+            >
               <button
                 type="button"
-                class="flex h-8.5 shrink-0 items-center gap-1 rounded-lg border border-line bg-surface px-2.5 text-caption text-ink-2 transition hover:border-line-strong hover:text-ink"
-                @click="ascending = !ascending"
+                role="tab"
+                :aria-selected="activeTab === 'chapters'"
+                :class="
+                  cn(
+                    'flex items-center gap-1.5 rounded-full px-4 py-2 text-xs font-semibold transition-all',
+                    activeTab === 'chapters'
+                      ? 'bg-accent text-on-accent shadow-glow-sm'
+                      : 'text-ink-2 hover:text-ink'
+                  )
+                "
+                @click="activeTab = 'chapters'"
               >
-                <ArrowDownUp class="h-3.5 w-3.5" />
-                {{ ascending ? '正序' : '倒序' }}
+                <BookOpen class="h-3.5 w-3.5" />
+                章节目录
+                <span v-if="hasAnyChapters" class="tabular-nums opacity-85">
+                  {{ chapterList.length }}
+                </span>
               </button>
-              <div class="flex rounded-lg border border-line bg-elevated p-0.5">
+              <button
+                v-if="detail.comic_id"
+                type="button"
+                role="tab"
+                :aria-selected="activeTab === 'comments'"
+                :class="
+                  cn(
+                    'flex items-center gap-1.5 rounded-full px-4 py-2 text-xs font-semibold transition-all',
+                    activeTab === 'comments'
+                      ? 'bg-accent text-on-accent shadow-glow-sm'
+                      : 'text-ink-2 hover:text-ink'
+                  )
+                "
+                @click="activeTab = 'comments'"
+              >
+                <MessageSquare class="h-3.5 w-3.5" />
+                漫友讨论
+              </button>
+            </div>
+
+            <!-- Chapters panel -->
+            <section
+              v-if="activeTab === 'chapters'"
+              class="glass-panel space-y-4 p-4 sm:p-5"
+              aria-label="章节目录"
+            >
+              <div v-if="resolvedGroupTabs.length > 0" class="flex flex-wrap items-center gap-2">
                 <button
+                  v-for="tab in resolvedGroupTabs"
+                  :key="tab.key"
                   type="button"
-                  title="列表视图"
                   :class="
                     cn(
-                      'rounded-md p-1.5 transition',
-                      ui.chapterViewMode === 'list' ? 'bg-surface text-accent' : 'text-ink-3'
+                      'rounded-full px-3.5 py-1.5 text-xs font-medium transition-all',
+                      activeGroup === tab.key
+                        ? 'bg-accent-soft font-semibold text-accent ring-1 ring-accent/25'
+                        : 'bg-elevated text-ink-2 hover:text-ink'
                     )
                   "
-                  @click="ui.setChapterViewMode('list')"
+                  @click="activeGroup = tab.key"
                 >
-                  <List class="h-3.5 w-3.5" />
-                </button>
-                <button
-                  type="button"
-                  title="紧凑网格"
-                  :class="
-                    cn(
-                      'rounded-md p-1.5 transition',
-                      ui.chapterViewMode === 'grid' ? 'bg-surface text-accent' : 'text-ink-3'
-                    )
-                  "
-                  @click="ui.setChapterViewMode('grid')"
-                >
-                  <LayoutGrid class="h-3.5 w-3.5" />
+                  {{ tab.label }}
+                  <span class="ml-1 tabular-nums text-[11px] opacity-80">{{ tab.count }}</span>
                 </button>
               </div>
-            </div>
-          </div>
 
-          <div v-if="chapterList.length === 0" class="py-16 text-center">
-            <p class="text-caption text-ink-3">
-              {{ chaptersFailed || !hasAnyChapters ? '章节目录加载失败，请重试' : '未找到匹配的章节' }}
-            </p>
-            <button
-              v-if="chaptersFailed || !hasAnyChapters"
-              type="button"
-              :disabled="chaptersRetrying"
-              class="mt-3 rounded-lg bg-accent px-3.5 py-1.5 text-caption font-semibold text-on-accent transition hover:bg-accent-hi disabled:opacity-50"
-              @click="reloadChapters"
-            >
-              {{ chaptersRetrying ? '重新加载中…' : '重试' }}
-            </button>
-            <button
-              v-else-if="chapterSearch.trim()"
-              type="button"
-              class="mt-3 rounded-lg border border-line bg-elevated px-3.5 py-1.5 text-caption font-medium text-ink-2 transition hover:text-ink"
-              @click="chapterSearch = ''"
-            >
-              清空搜索
-            </button>
-          </div>
+              <div class="flex flex-wrap items-center gap-2 border-t border-line/70 pt-4">
+                <div class="relative min-w-0 flex-1 sm:max-w-xs">
+                  <Search
+                    class="pointer-events-none absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-ink-3"
+                  />
+                  <input
+                    v-model="chapterSearch"
+                    placeholder="搜索章节名称或序号"
+                    aria-label="搜索章节"
+                    class="input-base h-9 rounded-full pl-9 text-xs"
+                  />
+                </div>
 
-          <!-- List view (MangaDex Chapter Stream) -->
-          <div
-            v-else-if="ui.chapterViewMode === 'list'"
-            class="max-h-[38rem] divide-y divide-line overflow-y-auto custom-scroll"
-          >
-            <RouterLink
-              v-for="chapter in chapterList"
-              :key="chapter.id"
-              :to="`/comic/${pathWord}/chapter/${chapter.id}`"
-              :target="targetAttr"
-              :rel="relAttr"
-              :class="
-                cn(
-                  'cv-row flex items-center justify-between gap-3 px-4 py-2.5 text-small transition',
-                  effectiveProgress?.chapterId === chapter.id
-                    ? 'bg-accent-soft font-semibold text-accent'
-                    : 'text-ink-2 hover:bg-elevated hover:text-ink'
-                )
-              "
-            >
-              <span class="truncate">{{ chapter.name }}</span>
-              <span class="flex shrink-0 items-center gap-1.5 text-micro">
-                <template v-if="effectiveProgress?.chapterId === chapter.id">
-                  <CheckCircle2 class="h-3.5 w-3.5" />
-                  上次看到
+                <div class="ml-auto flex items-center gap-2">
+                  <button
+                    type="button"
+                    class="flex h-9 shrink-0 items-center gap-1.5 rounded-full bg-elevated px-3.5 text-xs font-medium text-ink-2 transition hover:text-accent"
+                    @click="ascending = !ascending"
+                  >
+                    <ArrowDownUp class="h-3.5 w-3.5" />
+                    {{ ascending ? '正序' : '倒序' }}
+                  </button>
+                  <div class="flex rounded-full bg-elevated p-1">
+                    <button
+                      type="button"
+                      aria-label="列表视图"
+                      :class="
+                        cn(
+                          'flex h-7 w-8 items-center justify-center rounded-full transition',
+                          ui.chapterViewMode === 'list' ? 'bg-surface text-accent shadow-xs' : 'text-ink-3'
+                        )
+                      "
+                      @click="ui.setChapterViewMode('list')"
+                    >
+                      <List class="h-3.5 w-3.5" />
+                    </button>
+                    <button
+                      type="button"
+                      aria-label="网格视图"
+                      :class="
+                        cn(
+                          'flex h-7 w-8 items-center justify-center rounded-full transition',
+                          ui.chapterViewMode === 'grid' ? 'bg-surface text-accent shadow-xs' : 'text-ink-3'
+                        )
+                      "
+                      @click="ui.setChapterViewMode('grid')"
+                    >
+                      <LayoutGrid class="h-3.5 w-3.5" />
+                    </button>
+                  </div>
+                </div>
+              </div>
+
+              <div v-if="chapterList.length === 0" class="py-12 text-center">
+                <p class="text-sm text-ink-3">
+                  {{ chaptersFailed || !hasAnyChapters ? '章节目录加载失败，请重试' : '未找到匹配的章节' }}
+                </p>
+                <UiButton
+                  v-if="chaptersFailed || !hasAnyChapters"
+                  variant="primary"
+                  size="sm"
+                  class="mt-4"
+                  :loading="chaptersRetrying"
+                  @click="reloadChapters"
+                >
+                  重新加载
+                </UiButton>
+                <UiButton
+                  v-else-if="chapterSearch.trim()"
+                  variant="secondary"
+                  size="sm"
+                  class="mt-4"
+                  @click="chapterSearch = ''"
+                >
+                  清空搜索
+                </UiButton>
+              </div>
+
+              <!-- List view -->
+              <div v-else-if="ui.chapterViewMode === 'list'" class="space-y-0.5 pt-1">
+                <RouterLink
+                  v-for="chapter in visibleChapterList"
+                  :key="chapter.id"
+                  :to="`/comic/${pathWord}/chapter/${chapter.id}`"
+                  :target="targetAttr"
+                  :rel="relAttr"
+                  :class="
+                    cn(
+                      'cv-row group flex items-center justify-between gap-3 rounded-xl px-3 py-2.5 text-[13px] transition',
+                      effectiveProgress?.chapterId === chapter.id
+                        ? 'bg-accent-soft font-semibold text-accent'
+                        : 'text-ink-2 hover:bg-elevated hover:text-ink'
+                    )
+                  "
+                >
+                  <span class="truncate">{{ chapter.name }}</span>
+                  <span class="flex shrink-0 items-center gap-1 text-[11px]">
+                    <template v-if="effectiveProgress?.chapterId === chapter.id">
+                      <CheckCircle2 class="h-3.5 w-3.5" />
+                      上次看到
+                    </template>
+                    <span v-else class="text-ink-3 opacity-0 transition group-hover:opacity-100">
+                      阅读 →
+                    </span>
+                  </span>
+                </RouterLink>
+              </div>
+
+              <!-- Grid view -->
+              <div
+                v-else
+                class="grid grid-cols-2 gap-2 pt-1 sm:grid-cols-3 xl:grid-cols-4"
+              >
+                <RouterLink
+                  v-for="chapter in visibleChapterList"
+                  :key="chapter.id"
+                  :to="`/comic/${pathWord}/chapter/${chapter.id}`"
+                  :target="targetAttr"
+                  :rel="relAttr"
+                  :class="
+                    cn(
+                      'cv-row flex items-center justify-between gap-1.5 rounded-xl border px-3 py-2.5 text-xs transition',
+                      effectiveProgress?.chapterId === chapter.id
+                        ? 'border-accent/40 bg-accent-soft font-semibold text-accent'
+                        : 'border-line bg-elevated/50 text-ink-2 hover:border-accent/30 hover:text-accent'
+                    )
+                  "
+                >
+                  <span class="truncate">{{ chapter.name }}</span>
+                  <CheckCircle2
+                    v-if="effectiveProgress?.chapterId === chapter.id"
+                    class="h-3.5 w-3.5 shrink-0"
+                  />
+                </RouterLink>
+              </div>
+
+              <button
+                v-if="chapterList.length > 30 && !debouncedSearch.trim()"
+                type="button"
+                class="flex w-full items-center justify-center gap-1.5 rounded-full bg-elevated py-2.5 text-xs font-semibold text-accent transition hover:bg-accent-soft"
+                @click="chaptersExpanded = !chaptersExpanded"
+              >
+                <template v-if="chaptersExpanded">
+                  收起目录
+                  <ChevronUp class="h-3.5 w-3.5" />
                 </template>
-                <span v-else class="text-ink-3">阅读</span>
-              </span>
-            </RouterLink>
+                <template v-else>
+                  展开全部 {{ chapterList.length }} 话
+                  <ChevronDown class="h-3.5 w-3.5" />
+                </template>
+              </button>
+            </section>
+
+            <!-- Comments tab -->
+            <ComicComments
+              v-if="detail.comic_id && activeTab === 'comments'"
+              :comic-id="detail.comic_id"
+              :comic-name="detail.name"
+            />
           </div>
 
-          <!-- Compact Grid View -->
-          <div
-            v-else
-            class="grid max-h-[38rem] grid-cols-2 gap-2 overflow-y-auto p-4 sm:grid-cols-3 md:grid-cols-4 custom-scroll"
-          >
-            <RouterLink
-              v-for="chapter in chapterList"
-              :key="chapter.id"
-              :to="`/comic/${pathWord}/chapter/${chapter.id}`"
-              :target="targetAttr"
-              :rel="relAttr"
-              :class="
-                cn(
-                  'cv-row flex items-center justify-between gap-1 rounded-lg border px-2.5 py-2 text-caption transition',
-                  effectiveProgress?.chapterId === chapter.id
-                    ? 'border-accent/45 bg-accent-soft font-medium text-accent'
-                    : 'border-line bg-elevated/60 text-ink-2 hover:border-line-strong hover:text-ink'
-                )
-              "
-            >
-              <span class="truncate">{{ chapter.name }}</span>
-              <CheckCircle2
-                v-if="effectiveProgress?.chapterId === chapter.id"
-                class="h-3 w-3 shrink-0"
-              />
-            </RouterLink>
-          </div>
+          <!-- Sticky right rail -->
+          <aside class="space-y-4 lg:sticky lg:top-24 lg:col-span-4">
+            <div class="glass-panel space-y-4 p-5">
+              <div class="flex items-center justify-between">
+                <h2 class="text-sm font-bold text-ink">阅读进度</h2>
+                <span
+                  v-if="effectiveProgress"
+                  class="rounded-full bg-accent-soft px-2.5 py-0.5 text-[10px] font-semibold text-accent"
+                >
+                  {{ cloudRecord ? '云端同步' : '本地记录' }}
+                </span>
+              </div>
+
+              <template v-if="effectiveProgress">
+                <div class="rounded-2xl bg-elevated/80 p-3.5">
+                  <p class="text-[11px] text-ink-3">上次阅读至</p>
+                  <p class="mt-1 line-clamp-2 text-sm font-semibold leading-snug text-ink">
+                    {{ effectiveProgress.chapterName }}
+                  </p>
+                </div>
+                <RouterLink
+                  v-if="targetChapterId"
+                  :to="`/comic/${pathWord}/chapter/${targetChapterId}`"
+                  :target="targetAttr"
+                  :rel="relAttr"
+                  class="flex h-11 w-full items-center justify-center gap-2 rounded-full bg-accent text-xs font-semibold text-on-accent shadow-glow-sm transition hover:bg-accent-hi"
+                >
+                  <BookOpen class="h-4 w-4" />
+                  继续阅读
+                </RouterLink>
+              </template>
+
+              <template v-else>
+                <p class="text-xs leading-relaxed text-ink-3">
+                  阅读时会自动记录精确页码断点，登录后可同步到云端。
+                </p>
+                <RouterLink
+                  v-if="targetChapterId"
+                  :to="`/comic/${pathWord}/chapter/${targetChapterId}`"
+                  :target="targetAttr"
+                  :rel="relAttr"
+                  class="flex h-11 w-full items-center justify-center gap-2 rounded-full bg-accent text-xs font-semibold text-on-accent shadow-glow-sm transition hover:bg-accent-hi"
+                >
+                  <BookOpen class="h-4 w-4" />
+                  开始阅读
+                </RouterLink>
+              </template>
+            </div>
+
+            <div class="glass-panel space-y-5 p-5">
+              <h2 class="text-sm font-bold text-ink">作品档案</h2>
+
+              <div class="space-y-2">
+                <p class="text-xs font-medium text-ink-3">作者</p>
+                <div v-if="detail.author.length > 0" class="flex flex-wrap gap-1.5">
+                  <RouterLink
+                    v-for="author in detail.author"
+                    :key="author.path_word"
+                    :to="`/author/${encodeURIComponent(author.path_word)}/comics`"
+                    class="rounded-full bg-elevated px-3 py-1.5 text-xs font-medium text-ink-2 transition hover:bg-accent-soft hover:text-accent"
+                  >
+                    {{ author.name }}
+                  </RouterLink>
+                </div>
+                <p v-else class="text-xs text-ink-3">暂无作者信息</p>
+              </div>
+
+              <div v-if="detail.theme.length > 0" class="space-y-2">
+                <p class="text-xs font-medium text-ink-3">题材标签</p>
+                <div class="flex flex-wrap gap-1.5">
+                  <RouterLink
+                    v-for="theme in detail.theme"
+                    :key="theme.path_word"
+                    :to="`/comics?theme=${encodeURIComponent(theme.path_word)}`"
+                    class="rounded-full bg-elevated px-3 py-1.5 text-xs text-ink-2 transition hover:bg-accent-soft hover:text-accent"
+                  >
+                    {{ theme.name }}
+                  </RouterLink>
+                </div>
+              </div>
+
+              <div class="space-y-2.5 border-t border-line pt-4 text-xs">
+                <div class="flex items-center justify-between">
+                  <span class="text-ink-3">连载状态</span>
+                  <span :class="completed ? 'font-medium text-complete' : 'font-medium text-accent'">
+                    {{ detail.status || '连载中' }}
+                  </span>
+                </div>
+                <div v-if="detail.datetime_updated" class="flex items-center justify-between gap-3">
+                  <span class="shrink-0 text-ink-3">最近更新</span>
+                  <span class="truncate tabular-nums text-ink-2">{{ detail.datetime_updated }}</span>
+                </div>
+              </div>
+            </div>
+          </aside>
         </div>
-
-        <!-- Comments Tab -->
-        <ComicComments
-          v-if="detail.comic_id && activeTab === 'comments'"
-          :comic-id="detail.comic_id"
-          :comic-name="detail.name"
-        />
       </div>
     </div>
   </div>

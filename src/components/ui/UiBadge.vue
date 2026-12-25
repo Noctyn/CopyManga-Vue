@@ -3,7 +3,7 @@ import { cn } from '@/lib/utils';
 
 withDefaults(
   defineProps<{
-    tone?: 'neutral' | 'accent' | 'complete' | 'ongoing' | 'hot' | 'danger';
+    tone?: 'neutral' | 'accent' | 'complete' | 'ongoing' | 'hot' | 'danger' | 'signal';
   }>(),
   {
     tone: 'neutral'
@@ -15,13 +15,14 @@ withDefaults(
   <span
     :class="
       cn(
-        'inline-flex items-center gap-1 rounded-md px-2 py-0.5 text-micro font-semibold',
+        'inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-[11px] font-semibold leading-4 tracking-wide',
         tone === 'neutral' && 'bg-elevated text-ink-2',
         tone === 'accent' && 'bg-accent-soft text-accent',
-        tone === 'complete' && 'bg-complete/15 text-complete',
-        tone === 'ongoing' && 'bg-ongoing/15 text-ongoing',
-        tone === 'hot' && 'bg-hot/15 text-hot',
-        tone === 'danger' && 'bg-danger/15 text-danger'
+        tone === 'signal' && 'bg-signal text-on-signal',
+        tone === 'complete' && 'bg-complete/14 text-complete',
+        tone === 'ongoing' && 'bg-ongoing/14 text-ongoing',
+        tone === 'hot' && 'bg-hot/14 text-hot',
+        tone === 'danger' && 'bg-danger/14 text-danger'
       )
     "
   >

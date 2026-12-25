@@ -7,9 +7,9 @@ const STORAGE_KEY = 'copymanga_vue_theme';
 export type Theme = 'dark' | 'light' | 'amoled';
 
 const THEME_COLOR_MAP: Record<Theme, string> = {
-  dark: '#191A1C',
-  light: '#F4F5F7',
-  amoled: '#0B0C0E'
+  dark: '#0B0D16',
+  light: '#F5F6FC',
+  amoled: '#050508'
 };
 
 export function applyThemeToDOM(theme: Theme): void {

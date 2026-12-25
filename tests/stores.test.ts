@@ -20,14 +20,14 @@ describe('Pinia stores & persistence', () => {
     store.setTheme('light');
     expect(document.documentElement.classList.contains('light')).toBe(true);
     expect(document.querySelector('meta[name="theme-color"]')?.getAttribute('content')).toBe(
-      '#F4F5F7'
+      '#F5F6FC'
     );
 
     store.cycleTheme();
     expect(store.theme).toBe('amoled');
     expect(document.documentElement.classList.contains('amoled')).toBe(true);
     expect(document.querySelector('meta[name="theme-color"]')?.getAttribute('content')).toBe(
-      '#0B0C0E'
+      '#050508'
     );
   });
 

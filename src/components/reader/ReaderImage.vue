@@ -89,12 +89,10 @@ function retryImage(e: MouseEvent) {
 <template>
   <div
     v-if="recycled"
-    :class="cn('relative flex items-center justify-center overflow-hidden bg-reader-bg', containerClassName)"
-  />
+    :class="cn('relative flex items-center justify-center overflow-hidden bg-reader-bg', containerClassName)"  />
   <div
     v-else
-    :class="cn('relative flex items-center justify-center overflow-hidden bg-reader-bg', containerClassName)"
-  >
+    :class="cn('relative flex items-center justify-center overflow-hidden bg-reader-bg', containerClassName)"  >
     <div
       v-if="!loaded && !error"
       class="pointer-events-none absolute inset-0 z-10 flex flex-col items-center justify-center gap-2 select-none"
@@ -118,7 +116,7 @@ function retryImage(e: MouseEvent) {
       <p class="text-caption text-danger/90">图片加载超时</p>
       <button
         type="button"
-        class="flex items-center gap-1.5 rounded-lg border border-media-ink/15 bg-media-ink/10 px-2.5 py-1.5 text-caption text-media-ink/85 transition hover:bg-media-ink/15 touch-44"
+        class="flex items-center gap-1.5 rounded-lg border border-media-ink/15 bg-media-ink/10 px-2.5 py-1.5 text-caption text-media-ink/85 transition hover:bg-media-ink/15 min-h-9"
         @click="retryImage"
       >
         <RefreshCw class="h-3 w-3" />

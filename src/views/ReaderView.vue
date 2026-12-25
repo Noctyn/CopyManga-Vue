@@ -6,7 +6,8 @@ import {
   onUnmounted,
   ref,
   shallowRef,
-  watch
+  watch,
+  type CSSProperties
 } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 import {
@@ -18,14 +19,14 @@ import {
   BookOpen,
   ArrowLeft,
   X,
-  Sparkles,
   MessageSquareQuote,
   Settings2,
   Rows3,
   Square,
   Columns2,
   Contrast,
-  ZoomOut
+  ZoomOut,
+  Keyboard
 } from 'lucide-vue-next';
 import {
   fetchChapterImages,
@@ -40,11 +41,10 @@ import { useHistoryStore } from '@/stores/history';
 import { usePageTitle } from '@/composables/usePageTitle';
 import { useRetry } from '@/composables/useRetry';
 import ReaderImage from '@/components/reader/ReaderImage.vue';
+import ReaderEndBoard from '@/components/reader/ReaderEndBoard.vue';
 import ReaderSettingsDrawer from '@/components/reader/ReaderSettingsDrawer.vue';
 import ReaderChaptersDrawer from '@/components/reader/ReaderChaptersDrawer.vue';
 import ReaderRoastsDrawer from '@/components/reader/ReaderRoastsDrawer.vue';
-import SmartImage from '@/components/ui/SmartImage.vue';
-import UiAvatar from '@/components/ui/UiAvatar.vue';
 import { cn } from '@/lib/utils';
 
 const DEFAULT_PAGE_RATIO = 0.69;
@@ -65,7 +65,7 @@ const SHORTCUTS = [
   { key: 'P', desc: '双页模式下切换跨页偏移' },
   { key: 'C / T', desc: '打开或关闭 章节目录 / 吐槽侧栏' },
   { key: 'H / F', desc: '显隐工具栏 / 切换全屏' },
-  { key: 'Esc', desc: '关闭抽屉或返回漫画详情' }
+  { key: 'Esc', desc: '关闭抽屉 / 退出全屏 / 返回漫画详情' }
 ];
 
 interface NetworkInformationLike {
@@ -104,7 +104,8 @@ const currentPage = ref(0);
 const roastsTotal = ref(0);
 
 const showHUD = ref(true);
-const isFullscreen = ref(false);
+const nativeFullscreen = ref(false);
+const immersiveFullscreen = ref(false);
 const isDrawerOpen = ref(false);
 const isRoastsOpen = ref(false);
 const isSettingsOpen = ref(false);
@@ -150,6 +151,18 @@ const pageLabel = computed(() => {
   if (totalMangaPages.value > 0) return `P.${currentPage.value + 1}/${totalMangaPages.value}`;
   return '';
 });
+
+const displayPageNumber = computed(() =>
+  isLastRoastPage.value ? totalPages.value : currentPage.value + 1
+);
+
+const sliderFill = computed(() => {
+  const max = Math.max(1, totalPages.value - 1);
+  const cur = Math.min(currentPage.value, max);
+  return `${Math.max(0, Math.min(100, (cur / max) * 100))}%`;
+});
+
+const currentModeIcon = computed(() => MODES.find((m) => m.id === reader.mode)?.icon ?? Rows3);
 
 usePageTitle(
   computed(() =>
@@ -528,21 +541,83 @@ function cycleMode() {
   reader.setMode(order[(order.indexOf(reader.mode) + 1) % order.length]);
 }
 
-function toggleFullscreen() {
-  if (!document.fullscreenElement) {
-    document.documentElement
-      .requestFullscreen()
-      .then(() => {
-        isFullscreen.value = true;
-      })
-      .catch(() => undefined);
-  } else {
-    document
-      .exitFullscreen()
-      .then(() => {
-        isFullscreen.value = false;
-      })
-      .catch(() => undefined);
+const isFullscreen = computed(() => nativeFullscreen.value || immersiveFullscreen.value);
+
+const stagePaddingStyle = computed(() =>
+  showHUD.value
+    ? { paddingTop: '72px', paddingBottom: '112px', paddingLeft: '12px', paddingRight: '12px' }
+    : { padding: '0px' }
+);
+
+// Exact aspect-matched pixel boxes so object-contain has zero internal letterbox:
+// two pages meet at the stage gap instead of each centering inside a half-width column.
+const viewportWidth = ref(window.innerWidth);
+const viewportHeight = ref(window.innerHeight);
+
+function onViewportResize() {
+  viewportWidth.value = window.innerWidth;
+  viewportHeight.value = window.innerHeight;
+}
+
+const doubleSlotStyles = computed(() => {
+  const ratioOf = (idx: number | null) => {
+    if (idx === null) return 0;
+    const raw = pageRatios.value[`${chapterKey.value}#${idx}`] ?? DEFAULT_PAGE_RATIO;
+    return Math.min(1.14, Math.max(0.4, raw));
+  };
+  const rL = ratioOf(doubleIndices.value.leftIdx) || DEFAULT_PAGE_RATIO;
+  const rR = ratioOf(doubleIndices.value.rightIdx);
+  // HUD shown reserves 72px top + 112px bottom; stage reserves 12px padding each side + max 8px gap
+  const availH = Math.max(120, viewportHeight.value - (showHUD.value ? 184 : 0));
+  const availW = Math.max(120, viewportWidth.value - 32);
+  const pairH = Math.floor(Math.min(availH, availW / (rL + rR)));
+  const makeSlot = (ratio: number): CSSProperties => ({
+    width: `${Math.floor(pairH * ratio)}px`,
+    height: `${pairH}px`
+  });
+  return {
+    left: makeSlot(rL),
+    right: makeSlot(rR || DEFAULT_PAGE_RATIO)
+  };
+});
+
+watch(immersiveFullscreen, (active) => {
+  document.body.style.overflow = active ? 'hidden' : '';
+});
+
+function onFullscreenChange() {
+  nativeFullscreen.value = Boolean(document.fullscreenElement);
+  if (!nativeFullscreen.value && !immersiveFullscreen.value) showHUD.value = true;
+}
+
+async function toggleFullscreen() {
+  if (nativeFullscreen.value || document.fullscreenElement) {
+    try {
+      await document.exitFullscreen();
+    } catch {
+      // Ignore native exit failure
+    }
+    nativeFullscreen.value = false;
+    immersiveFullscreen.value = false;
+    showHUD.value = true;
+    return;
+  }
+  if (immersiveFullscreen.value) {
+    immersiveFullscreen.value = false;
+    showHUD.value = true;
+    return;
+  }
+  try {
+    if (document.fullscreenEnabled === false || !document.documentElement.requestFullscreen) {
+      throw new Error('native-fullscreen-unavailable');
+    }
+    await document.documentElement.requestFullscreen();
+    nativeFullscreen.value = true;
+    showHUD.value = false;
+  } catch {
+    // Embedded WebView/iframe environments block Fullscreen API; use full-viewport stage instead
+    immersiveFullscreen.value = true;
+    showHUD.value = false;
   }
 }
 
@@ -638,7 +713,10 @@ function onKeydown(e: KeyboardEvent) {
       else if (isRoastsOpen.value) isRoastsOpen.value = false;
       else if (isSettingsOpen.value) isSettingsOpen.value = false;
       else if (showHelp.value) showHelp.value = false;
-      else router.push(`/comic/${pathWord.value}`);
+      else if (immersiveFullscreen.value) {
+        immersiveFullscreen.value = false;
+        showHUD.value = true;
+      } else router.push(`/comic/${pathWord.value}`);
       break;
     case 'ArrowLeft':
       if (reader.mode !== 'vertical') {
@@ -723,9 +801,13 @@ function onWheel(e: WheelEvent) {
 }
 
 function onMouseMove(e: MouseEvent) {
-  const { clientX } = e;
+  const { clientX, clientY } = e;
   const winWidth = window.innerWidth;
   const edge = 14;
+
+  if (immersiveFullscreen.value && (clientY <= 24 || clientY >= window.innerHeight - 24)) {
+    showHUD.value = true;
+  }
 
   if (clientX <= edge) {
     if (leftCloseTimer) clearTimeout(leftCloseTimer);
@@ -778,12 +860,17 @@ onMounted(() => {
   window.addEventListener('keydown', onKeydown);
   window.addEventListener('wheel', onWheel, { passive: false });
   window.addEventListener('mousemove', onMouseMove);
+  window.addEventListener('resize', onViewportResize, { passive: true });
+  document.addEventListener('fullscreenchange', onFullscreenChange);
 });
 
 onUnmounted(() => {
   window.removeEventListener('keydown', onKeydown);
   window.removeEventListener('wheel', onWheel);
   window.removeEventListener('mousemove', onMouseMove);
+  window.removeEventListener('resize', onViewportResize);
+  document.removeEventListener('fullscreenchange', onFullscreenChange);
+  document.body.style.overflow = '';
   if (ioObserver) ioObserver.disconnect();
   if (progressTimer) clearTimeout(progressTimer);
   if (wheelTimer) clearTimeout(wheelTimer);
@@ -803,39 +890,47 @@ function rereadChapter() {
   <!-- Loading -->
   <div
     v-if="loading"
-    class="reader-scope fixed inset-0 z-50 flex select-none flex-col items-center justify-center gap-4 bg-reader-bg text-media-ink/75"
-    :data-reader-tone="reader.canvasTone"
+    class="reader-scope fixed inset-0 z-50 flex select-none flex-col items-center justify-center gap-5 bg-reader-bg text-media-ink/80"
+    :data-tone="reader.canvasTone"
   >
-    <div class="relative flex h-12 w-12 items-center justify-center">
-      <span class="absolute inset-0 rounded-full border border-media-ink/10" />
-      <span
-        class="h-8 w-8 animate-spin rounded-full border-2 border-media-ink/15 border-t-accent"
-      />
+    <div class="relative flex h-16 w-16 items-center justify-center">
+      <span class="absolute inset-0 animate-pulse rounded-full bg-accent/15 blur-xl" />
+      <span class="h-12 w-12 animate-spin rounded-full border-2 border-media-ink/10 border-t-accent" />
+      <span class="absolute h-4 w-4 rounded-full bg-accent/85 shadow-glow-sm" />
     </div>
-    <p class="text-caption tracking-wide">正在解密并加载章节…</p>
+    <div class="space-y-1 text-center">
+      <p class="text-sm font-semibold tracking-wide text-media-ink">正在解密章节画面</p>
+      <p class="text-xs text-media-ink/50">加载完成后即刻开启沉浸阅读</p>
+    </div>
   </div>
 
   <!-- Error -->
   <div
     v-else-if="error || images.length === 0"
-    class="reader-scope fixed inset-0 z-50 flex flex-col items-center justify-center gap-4 bg-reader-bg px-6 text-center"
-    :data-reader-tone="reader.canvasTone"
+    class="reader-scope fixed inset-0 z-50 flex flex-col items-center justify-center gap-5 bg-reader-bg px-6 text-center text-media-ink"
+    :data-tone="reader.canvasTone"
   >
-    <p class="text-body text-danger">{{ error || '该章节暂无图片数据' }}</p>
+    <span class="flex h-16 w-16 items-center justify-center rounded-3xl bg-danger/12 text-danger">
+      <X class="h-7 w-7" />
+    </span>
+    <div class="max-w-sm space-y-2">
+      <p class="text-lg font-bold text-media-ink">章节加载失败</p>
+      <p class="text-xs leading-relaxed text-media-ink/60">{{ error || '该章节暂无图片数据' }}</p>
+    </div>
     <div class="flex gap-2.5">
       <button
         type="button"
-        class="rounded-xl border border-media-ink/15 bg-media-ink/5 px-4 py-2 text-caption text-media-ink/85 transition hover:bg-media-ink/10"
+        class="rounded-full border border-media-ink/15 bg-media-ink/5 px-5 py-2 text-xs font-medium text-media-ink/85 transition hover:bg-media-ink/12"
         @click="router.push(`/comic/${pathWord}`)"
       >
         返回详情
       </button>
       <button
         type="button"
-        class="rounded-xl bg-accent px-4 py-2 text-caption font-semibold text-on-accent transition hover:bg-accent-hi"
+        class="rounded-full bg-accent px-5 py-2 text-xs font-semibold text-on-accent shadow-glow-sm transition hover:bg-accent-hi"
         @click="retry"
       >
-        重试
+        重新加载
       </button>
     </div>
   </div>
@@ -843,8 +938,15 @@ function rereadChapter() {
   <!-- Reader Stage -->
   <main
     v-else
-    :data-reader-tone="reader.canvasTone"
-    class="reader-scope relative min-h-screen w-full select-none overflow-x-hidden bg-reader-bg text-media-ink"
+    :data-tone="reader.canvasTone"
+    :class="
+      cn(
+        'reader-scope w-full select-none bg-reader-bg text-media-ink',
+        immersiveFullscreen && reader.mode !== 'vertical'
+          ? 'fixed inset-0 z-50 overflow-hidden'
+          : 'relative min-h-dvh overflow-x-hidden'
+      )
+    "
     aria-label="漫画阅读器"
     @touchstart="onPinchStart"
     @touchmove="onPinchMove"
@@ -854,76 +956,89 @@ function rereadChapter() {
     <div
       :class="
         cn(
-          'fixed inset-x-0 top-0 z-40 transition-transform duration-300 ease-out',
-          showHUD ? 'translate-y-0' : '-translate-y-full'
+          'fixed inset-x-3 top-3 z-40 mx-auto max-w-5xl transition-all duration-300 ease-out',
+          showHUD
+            ? 'translate-y-0 opacity-100'
+            : 'pointer-events-none -translate-y-[calc(100%_+_2rem)] opacity-0'
         )
       "
     >
       <div
-        class="flex h-13 items-center justify-between gap-3 border-b border-media-ink/10 bg-reader-surface/90 px-3 backdrop-blur-xl sm:px-5"
+        class="flex h-14 items-center justify-between gap-2 rounded-2xl border border-media-ink/12 bg-reader-surface/88 px-2.5 shadow-panel backdrop-blur-xl sm:gap-3 sm:px-3.5"
       >
-        <div class="flex min-w-0 items-center gap-2">
+        <div class="flex min-w-0 items-center gap-2.5">
           <RouterLink
             :to="`/comic/${pathWord}`"
             aria-label="返回详情"
-            class="flex h-8 w-8 items-center justify-center rounded-lg text-media-ink/80 transition hover:bg-media-ink/10 hover:text-media-ink touch-44"
+            title="返回详情 (Esc)"
+            class="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-media-ink/[0.06] text-media-ink/85 transition hover:bg-media-ink/12 hover:text-media-ink"
           >
             <ArrowLeft class="h-4 w-4" />
           </RouterLink>
           <div class="min-w-0">
-            <p class="truncate text-micro leading-tight text-media-ink/55">
+            <p class="truncate text-[11px] leading-tight text-media-ink/50">
               {{ comicDetail?.name || pathWord }}
             </p>
-            <p class="truncate text-caption font-medium leading-tight text-media-ink/90">
+            <p class="mt-0.5 truncate text-xs font-semibold leading-tight text-media-ink sm:text-[13px]">
               {{ currentChapter?.name || '当前章节' }}
             </p>
           </div>
           <span
             v-if="reader.showPageNumbers"
-            class="ml-1 shrink-0 rounded-md border border-media-ink/10 bg-media-ink/[0.06] px-1.5 py-0.5 font-mono text-micro tabular-nums text-media-ink/75"
+            class="hidden shrink-0 rounded-full bg-media-ink/[0.08] px-2.5 py-1 font-mono text-[10px] font-semibold tabular-nums text-media-ink/80 lg:inline-block"
           >
-            {{ currentPage + 1 }} / {{ totalPages }}
+            {{ pageLabel }}
           </span>
         </div>
 
-        <div class="hidden items-center gap-2 md:flex">
-          <div class="flex rounded-xl border border-media-ink/10 bg-media-ink/[0.06] p-0.5">
+        <div class="hidden shrink-0 items-center gap-2 md:flex">
+          <div class="flex rounded-full border border-media-ink/10 bg-media-ink/[0.06] p-1">
             <button
               v-for="item in MODES"
               :key="item.id"
               type="button"
               :class="
                 cn(
-                  'flex items-center gap-1.5 rounded-lg px-2.5 py-1.5 text-caption transition',
+                  'flex items-center gap-1.5 rounded-full px-3 py-1 text-xs font-medium transition-all',
                   reader.mode === item.id
-                    ? 'bg-accent font-medium text-on-accent'
+                    ? 'bg-accent text-on-accent shadow-glow-sm'
                     : 'text-media-ink/70 hover:text-media-ink'
                 )
               "
               @click="reader.setMode(item.id)"
             >
               <component :is="item.icon" class="h-3.5 w-3.5" />
-              {{ item.label }}
+              <span>{{ item.label }}</span>
             </button>
           </div>
 
           <button
             type="button"
             title="切换图片分辨率"
-            class="flex items-center gap-1.5 rounded-lg border border-media-ink/12 bg-media-ink/[0.07] px-2.5 py-1.5 text-caption text-media-ink/90 transition hover:border-media-ink/25 hover:bg-media-ink/[0.14]"
+            class="flex items-center gap-1.5 rounded-full border border-media-ink/10 bg-media-ink/[0.06] px-3 py-1.5 text-xs font-medium text-media-ink/85 transition hover:border-accent/40 hover:text-accent"
             @click="reader.setQuality(reader.quality === 'c1500x' ? 'c800x' : 'c1500x')"
           >
             <Contrast class="h-3.5 w-3.5" />
-            {{ reader.quality === 'c1500x' ? '原画' : '标清' }}
+            {{ reader.quality === 'c1500x' ? '原画' : '省流' }}
           </button>
         </div>
 
-        <div class="flex items-center gap-1">
+        <div class="flex shrink-0 items-center gap-1">
+          <button
+            type="button"
+            aria-label="切换阅读模式"
+            title="切换阅读模式 (M)"
+            class="flex h-9 w-9 items-center justify-center rounded-full bg-media-ink/[0.06] text-accent transition hover:bg-accent-soft md:hidden"
+            @click="cycleMode"
+          >
+            <component :is="currentModeIcon" class="h-4 w-4" />
+          </button>
           <button
             type="button"
             title="查看本话吐槽 (T)"
-            class="hidden items-center gap-1.5 rounded-lg border border-media-ink/12 bg-media-ink/[0.07] px-2.5 py-1.5 text-caption text-media-ink/90 transition hover:border-media-ink/25 hover:bg-media-ink/[0.14] sm:flex"
-            @click="isRoastsOpen = true"
+            aria-label="本话吐槽面板"
+            class="hidden h-9 items-center gap-1.5 rounded-full bg-media-ink/[0.06] px-3 text-xs font-medium text-media-ink/85 transition hover:bg-accent-soft hover:text-accent sm:flex"
+            @click="isRoastsOpen = !isRoastsOpen"
           >
             <MessageSquareQuote class="h-3.5 w-3.5 text-accent" />
             <span>吐槽</span>
@@ -932,7 +1047,8 @@ function rereadChapter() {
           <button
             type="button"
             title="全屏 (F)"
-            class="flex h-8 w-8 items-center justify-center rounded-lg text-media-ink/80 transition hover:bg-media-ink/10 hover:text-media-ink touch-44"
+            aria-label="切换全屏"
+            class="hidden h-9 w-9 items-center justify-center rounded-full text-media-ink/80 transition hover:bg-media-ink/10 hover:text-media-ink sm:flex"
             @click="toggleFullscreen"
           >
             <Minimize v-if="isFullscreen" class="h-4 w-4" />
@@ -943,8 +1059,10 @@ function rereadChapter() {
             title="阅读设置"
             :class="
               cn(
-                'flex h-8 w-8 items-center justify-center rounded-lg text-media-ink/80 transition hover:bg-media-ink/10 hover:text-media-ink touch-44',
-                isSettingsOpen && 'bg-media-ink/15 text-media-ink'
+                'flex h-9 w-9 items-center justify-center rounded-full transition',
+                isSettingsOpen
+                  ? 'bg-accent text-on-accent'
+                  : 'bg-media-ink/[0.06] text-media-ink/85 hover:bg-media-ink/12 hover:text-media-ink'
               )
             "
             @click="isSettingsOpen = !isSettingsOpen"
@@ -955,11 +1073,28 @@ function rereadChapter() {
       </div>
     </div>
 
+    <!-- Immersive fullscreen exit affordance (for touch devices / hidden HUD) -->
+    <button
+      v-if="immersiveFullscreen && !showHUD"
+      type="button"
+      aria-label="退出全屏"
+      title="退出全屏 (Esc)"
+      class="fixed right-3 top-3 z-50 flex h-9 w-9 items-center justify-center rounded-full border border-media-ink/15 bg-reader-surface/90 text-media-ink/85 shadow-panel backdrop-blur-xl transition hover:text-accent"
+      @click.stop="toggleFullscreen"
+    >
+      <Minimize class="h-4 w-4" />
+    </button>
+
     <!-- Zoom reset pill -->
     <button
       v-if="zoom > 1 && reader.mode !== 'double'"
       type="button"
-      class="fixed bottom-24 left-1/2 z-40 flex -translate-x-1/2 items-center gap-1.5 rounded-full border border-media-ink/15 bg-reader-surface/90 px-3 py-1.5 text-micro text-media-ink/85 shadow-panel backdrop-blur-xl"
+      :class="
+        cn(
+          'fixed left-1/2 z-30 flex -translate-x-1/2 items-center gap-1.5 rounded-full border border-accent/30 bg-reader-surface/90 px-3 py-1.5 text-[11px] font-semibold text-accent shadow-panel backdrop-blur-xl transition-all duration-200',
+          showHUD ? 'bottom-36' : 'bottom-4'
+        )
+      "
       @click="zoom = 1"
     >
       <ZoomOut class="h-3 w-3" />
@@ -970,8 +1105,13 @@ function rereadChapter() {
     <div
       v-if="reader.mode === 'vertical'"
       ref="verticalContainerRef"
-      :style="{ zoom, gap: `${reader.verticalGap}px` }"
-      class="mx-auto flex w-full max-w-3xl flex-col items-center pb-16 pt-13"
+      :style="{
+        zoom,
+        gap: `${reader.verticalGap}px`,
+        paddingTop: showHUD ? '72px' : '0px',
+        paddingBottom: '6rem'
+      }"
+      class="mx-auto flex w-full max-w-6xl flex-col items-center px-0"
       @click="showHUD = !showHUD"
     >
       <div
@@ -979,11 +1119,27 @@ function rereadChapter() {
         :key="`${uuid}-${index}`"
         :ref="(el) => (pageEls[index] = el as HTMLDivElement | null)"
         :data-page-index="index"
-        :style="{
-          aspectRatio: `${pageRatios[`${chapterKey}#${index}`] ?? DEFAULT_PAGE_RATIO} / 1`,
-          maxHeight: reader.imageFit === 'contain' ? '92vh' : undefined
-        }"
-        class="relative flex w-full items-center justify-center overflow-hidden bg-reader-bg"
+        :style="
+          reader.imageFit === 'contain'
+            ? {
+                aspectRatio: `${pageRatios[`${chapterKey}#${index}`] ?? DEFAULT_PAGE_RATIO} / 1`,
+                height: showHUD ? 'calc(100dvh - 11.5rem)' : '100dvh',
+                width: 'auto',
+                maxWidth: '100%',
+                marginLeft: 'auto',
+                marginRight: 'auto'
+              }
+            : {
+                aspectRatio: `${pageRatios[`${chapterKey}#${index}`] ?? DEFAULT_PAGE_RATIO} / 1`
+              }
+        "
+        :class="
+          cn(
+            'relative flex items-center justify-center overflow-hidden bg-reader-bg',
+            reader.imageFit === 'contain' ? '' : 'w-full',
+            reader.verticalGap > 0 && 'sm:rounded-2xl'
+          )
+        "
       >
         <ReaderImage
           :src="getProcessedUrl(img.url, reader.quality)"
@@ -1002,197 +1158,72 @@ function rereadChapter() {
         />
         <span
           v-if="reader.showPageNumbers"
-          class="pointer-events-none absolute bottom-2 right-2 z-20 rounded-md border border-media-ink/10 bg-black/60 px-1.5 py-0.5 font-mono text-micro tabular-nums text-media-ink/80 backdrop-blur-sm"
+          class="pointer-events-none absolute bottom-2.5 right-2.5 z-20 rounded-full bg-black/65 px-2 py-0.5 font-mono text-[10px] font-semibold tabular-nums text-white/90 backdrop-blur-xl"
         >
           {{ index + 1 }} / {{ totalMangaPages }}
         </span>
       </div>
 
-      <!-- End Board (Vertical) -->
-      <div
-        class="my-12 w-full max-w-2xl select-text rounded-xl border border-media-ink/10 bg-reader-surface p-6 text-left shadow-panel sm:p-8"
-        @click.stop
-        @wheel.stop
-      >
-        <div class="space-y-2 border-b border-media-ink/10 pb-5 text-center">
-          <Sparkles class="mx-auto mb-1 h-7 w-7 text-accent" />
-          <h3 class="text-title font-bold tracking-tight text-media-ink">
-            本话《{{ currentChapter?.name || '当前话' }}》已读完
-          </h3>
-          <p class="text-caption text-media-ink/55">《{{ comicDetail?.name || pathWord }}》</p>
-        </div>
-
-        <div class="mt-5 space-y-3">
-          <button
-            v-if="nextChapter"
-            type="button"
-            class="group flex w-full items-center gap-3 rounded-xl border border-media-ink/10 bg-media-ink/[0.03] p-2.5 text-left transition hover:border-accent/50 hover:bg-media-ink/[0.07]"
-            @click="goToChapter(nextChapter.id)"
-          >
-            <SmartImage
-              :src="comicDetail?.cover || ''"
-              :alt="comicDetail?.name || '封面'"
-              wrapper-class="h-20 w-14 shrink-0 rounded-lg"
-            />
-            <div class="min-w-0 flex-1">
-              <p class="text-micro font-semibold text-accent">下一话</p>
-              <p class="mt-0.5 truncate text-body font-semibold text-media-ink">
-                {{ nextChapter.name }}
-              </p>
-              <p class="truncate text-caption text-media-ink/55">
-                {{ comicDetail?.name || pathWord }}
-              </p>
-            </div>
-            <ChevronRight
-              class="h-4 w-4 shrink-0 text-media-ink/45 transition-transform group-hover:translate-x-1"
-            />
-          </button>
-          <p
-            v-else
-            class="rounded-xl bg-media-ink/5 px-3 py-3 text-center text-caption text-media-ink/55"
-          >
-            已经是最新一话了，感谢阅读
-          </p>
-
-          <div class="flex items-center justify-center gap-4 text-caption">
-            <button
-              type="button"
-              class="text-media-ink/60 underline underline-offset-4 transition hover:text-media-ink"
-              @click="rereadChapter"
-            >
-              重新阅读本话
-            </button>
-            <span class="text-media-ink/20">|</span>
-            <RouterLink
-              :to="`/comic/${pathWord}`"
-              class="text-media-ink/60 underline underline-offset-4 transition hover:text-media-ink"
-            >
-              返回目录
-            </RouterLink>
-          </div>
-        </div>
-
-        <div class="mt-6 space-y-3 border-t border-media-ink/10 pt-5">
-          <div class="flex items-center justify-between">
-            <span class="flex items-center gap-2 text-caption font-semibold text-media-ink">
-              <MessageSquareQuote class="h-4 w-4 text-accent" />
-              本话吐槽 · {{ roastsTotal }}
-            </span>
-            <button
-              type="button"
-              class="text-caption text-accent transition hover:text-accent-hi"
-              @click="isRoastsOpen = true"
-            >
-              打开侧栏
-            </button>
-          </div>
-
-          <div class="max-h-56 space-y-2 overflow-y-auto pr-1 custom-scroll">
-            <p v-if="chapterRoasts.length === 0" class="py-6 text-center text-caption text-media-ink/55">
-              本话暂无吐槽
-            </p>
-            <div
-              v-for="roast in chapterRoasts"
-              v-else
-              :key="roast.id"
-              class="flex items-start gap-2.5 rounded-xl border border-media-ink/10 bg-media-ink/[0.03] p-2.5"
-            >
-              <UiAvatar
-                :src="roast.user_avatar"
-                :name="roast.user_name"
-                class-name="h-6 w-6"
-              />
-              <div class="min-w-0 flex-1">
-                <div class="flex items-center justify-between gap-2">
-                  <span class="truncate text-caption font-medium text-media-ink/85">
-                    {{ roast.user_name }}
-                  </span>
-                  <span class="shrink-0 font-mono text-micro text-media-ink/50">
-                    {{ roast.create_at }}
-                  </span>
-                </div>
-                <p class="mt-0.5 break-words text-caption leading-relaxed text-media-ink/65">
-                  {{ roast.comment }}
-                </p>
-              </div>
-            </div>
-          </div>
-        </div>
+      <!-- Unified End Board (Vertical) -->
+      <div v-if="images.length > 0" class="mx-auto mt-10 w-full max-w-2xl px-3">
+        <ReaderEndBoard
+          :path-word="pathWord"
+          :comic-name="comicDetail?.name || pathWord"
+          :cover="comicDetail?.cover || images[0]?.url || ''"
+          :chapter-name="currentChapter?.name || '当前话'"
+          :next-chapter="nextChapter"
+          :prev-chapter="prevChapter"
+          :roasts="chapterRoasts"
+          :roasts-total="roastsTotal"
+          show-roasts
+          @select-chapter="goToChapter"
+          @reread="rereadChapter"
+          @open-roasts="isRoastsOpen = true"
+        />
       </div>
     </div>
 
     <!-- SINGLE PAGE MODE -->
     <div
       v-else-if="reader.mode === 'single'"
-      class="fixed inset-0 flex cursor-pointer items-center justify-center overflow-y-auto bg-reader-bg p-3"
+      :style="stagePaddingStyle"
+      class="fixed inset-0 flex cursor-pointer items-center justify-center overflow-hidden bg-reader-bg select-none"
       @click="handlePageClick"
       @touchstart="onStageTouchStart"
       @touchend="onStageTouchEnd"
     >
       <span
         v-if="reader.showPageNumbers && showHUD"
-        class="pointer-events-none absolute right-3 top-16 z-20 rounded-md border border-media-ink/10 bg-black/60 px-1.5 py-0.5 font-mono text-micro tabular-nums text-media-ink/80 backdrop-blur-sm"
+        class="pointer-events-none absolute right-4 top-[80px] z-20 hidden rounded-full bg-black/60 px-2.5 py-1 font-mono text-[11px] font-semibold tabular-nums text-white/90 backdrop-blur-xl sm:block"
       >
-        第 {{ isLastRoastPage ? totalPages : currentPage + 1 }} / {{ totalPages }} 页
+        第 {{ displayPageNumber }} / {{ totalPages }} 页
       </span>
 
       <div
         v-if="isLastRoastPage"
-        class="my-auto max-h-[88vh] w-full max-w-2xl cursor-default select-text overflow-y-auto rounded-xl border border-media-ink/10 bg-reader-surface p-6 text-left shadow-panel custom-scroll sm:p-8"
+        class="custom-scroll max-h-full w-full max-w-2xl cursor-default select-text overflow-y-auto px-1 py-2"
         @click.stop
         @wheel.stop
       >
-        <div class="space-y-2 border-b border-media-ink/10 pb-5 text-center">
-          <Sparkles class="mx-auto mb-1 h-7 w-7 text-accent" />
-          <h3 class="text-title font-bold text-media-ink">
-            本话《{{ currentChapter?.name || '当前话' }}》已读完
-          </h3>
-          <p class="text-caption text-media-ink/55">《{{ comicDetail?.name || pathWord }}》</p>
-        </div>
-        <div class="mt-5 space-y-3">
-          <button
-            v-if="nextChapter"
-            type="button"
-            class="group flex w-full items-center gap-3 rounded-xl border border-media-ink/10 bg-media-ink/[0.04] p-2.5 text-left transition hover:border-accent/50"
-            @click="goToChapter(nextChapter.id)"
-          >
-            <SmartImage
-              :src="comicDetail?.cover || ''"
-              :alt="comicDetail?.name || '封面'"
-              wrapper-class="h-20 w-14 shrink-0 rounded-lg"
-            />
-            <div class="min-w-0 flex-1">
-              <p class="text-micro font-semibold text-accent">下一话</p>
-              <p class="mt-0.5 truncate text-body font-semibold text-media-ink">
-                {{ nextChapter.name }}
-              </p>
-            </div>
-            <ChevronRight class="h-4 w-4 text-media-ink/45" />
-          </button>
-          <div class="flex items-center justify-center gap-4 text-caption">
-            <button
-              type="button"
-              class="text-media-ink/60 underline underline-offset-4 hover:text-media-ink"
-              @click="rereadChapter"
-            >
-              重新阅读本话
-            </button>
-            <span class="text-media-ink/20">|</span>
-            <RouterLink
-              :to="`/comic/${pathWord}`"
-              class="text-media-ink/60 underline underline-offset-4 hover:text-media-ink"
-            >
-              返回目录
-            </RouterLink>
-          </div>
-        </div>
+        <ReaderEndBoard
+          :path-word="pathWord"
+          :comic-name="comicDetail?.name || pathWord"
+          :cover="comicDetail?.cover || images[0]?.url || ''"
+          :chapter-name="currentChapter?.name || '当前话'"
+          :next-chapter="nextChapter"
+          :prev-chapter="prevChapter"
+          compact
+          @select-chapter="goToChapter"
+          @reread="rereadChapter"
+          @open-roasts="isRoastsOpen = true"
+        />
       </div>
 
       <div
         v-else
         ref="stageRef"
         :style="{ zoom }"
-        class="flex min-h-full w-full items-center justify-center"
+        class="flex h-full w-full items-center justify-center overflow-hidden"
       >
         <ReaderImage
           :key="currentPage"
@@ -1200,8 +1231,8 @@ function rereadChapter() {
           :alt="`第 ${currentPage + 1} 页`"
           :page-index="currentPage"
           eager
-          container-class-name="max-h-screen max-w-full rounded-lg"
-          class-name="max-h-screen max-w-full object-contain"
+          container-class-name="h-full w-full bg-transparent"
+          class-name="h-full w-full object-contain"
         />
       </div>
     </div>
@@ -1210,70 +1241,41 @@ function rereadChapter() {
     <div
       v-else
       ref="stageRef"
-      class="fixed inset-0 flex cursor-pointer select-none items-center justify-center gap-0.5 overflow-hidden bg-reader-bg"
+      :style="stagePaddingStyle"
+      class="fixed inset-0 flex cursor-pointer items-center justify-center gap-0.5 overflow-hidden bg-reader-bg select-none sm:gap-2"
       @click="handlePageClick"
       @touchstart="onStageTouchStart"
       @touchend="onStageTouchEnd"
     >
       <span
         v-if="reader.showPageNumbers && showHUD"
-        class="pointer-events-none absolute right-3 top-16 z-20 rounded-md border border-media-ink/10 bg-black/60 px-1.5 py-0.5 font-mono text-micro tabular-nums text-media-ink/80 backdrop-blur-sm"
+        class="pointer-events-none absolute right-4 top-[80px] z-20 hidden rounded-full bg-black/60 px-2.5 py-1 font-mono text-[11px] font-semibold tabular-nums text-white/90 backdrop-blur-xl sm:block"
       >
-        第 {{ isLastRoastPage ? totalPages : currentPage + 1 }} / {{ totalPages }} 页
+        第 {{ displayPageNumber }} / {{ totalPages }} 页
       </span>
 
       <div
         v-if="isLastRoastPage"
-        class="my-auto max-h-[88vh] w-full max-w-2xl cursor-default select-text overflow-y-auto rounded-xl border border-media-ink/10 bg-reader-surface p-6 text-left shadow-panel custom-scroll sm:p-8"
+        class="custom-scroll max-h-full w-full max-w-2xl cursor-default select-text overflow-y-auto px-1 py-2"
         @click.stop
         @wheel.stop
       >
-        <div class="space-y-2 border-b border-media-ink/10 pb-5 text-center">
-          <Sparkles class="mx-auto mb-1 h-7 w-7 text-accent" />
-          <h3 class="text-title font-bold text-media-ink">
-            本话《{{ currentChapter?.name || '当前话' }}》已读完
-          </h3>
-        </div>
-        <div class="mt-5 space-y-3">
-          <button
-            v-if="nextChapter"
-            type="button"
-            class="flex w-full items-center gap-3 rounded-xl border border-media-ink/10 bg-media-ink/[0.04] p-2.5 text-left transition hover:border-accent/50"
-            @click="goToChapter(nextChapter.id)"
-          >
-            <SmartImage
-              :src="comicDetail?.cover || ''"
-              :alt="comicDetail?.name || '封面'"
-              wrapper-class="h-20 w-14 shrink-0 rounded-lg"
-            />
-            <div class="min-w-0 flex-1">
-              <p class="text-micro font-semibold text-accent">下一话</p>
-              <p class="mt-0.5 truncate text-body font-semibold text-media-ink">
-                {{ nextChapter.name }}
-              </p>
-            </div>
-            <ChevronRight class="h-4 w-4 text-media-ink/45" />
-          </button>
-          <div class="flex items-center justify-center gap-4 text-caption">
-            <button
-              type="button"
-              class="text-media-ink/60 underline underline-offset-4 hover:text-media-ink"
-              @click="rereadChapter"
-            >
-              重新阅读本话
-            </button>
-            <RouterLink
-              :to="`/comic/${pathWord}`"
-              class="text-media-ink/60 underline underline-offset-4 hover:text-media-ink"
-            >
-              返回目录
-            </RouterLink>
-          </div>
-        </div>
+        <ReaderEndBoard
+          :path-word="pathWord"
+          :comic-name="comicDetail?.name || pathWord"
+          :cover="comicDetail?.cover || images[0]?.url || ''"
+          :chapter-name="currentChapter?.name || '当前话'"
+          :next-chapter="nextChapter"
+          :prev-chapter="prevChapter"
+          compact
+          @select-chapter="goToChapter"
+          @reread="rereadChapter"
+          @open-roasts="isRoastsOpen = true"
+        />
       </div>
 
       <template v-else-if="doubleIndices.singleIdx !== null || doubleIndices.isWideSpread">
-        <div class="flex h-full max-h-screen w-full items-center justify-center overflow-hidden p-2 sm:p-4">
+        <div class="flex h-full w-full items-center justify-center overflow-hidden">
           <ReaderImage
             :key="`wide-${doubleIndices.singleIdx ?? doubleIndices.leftIdx ?? doubleIndices.rightIdx ?? 0}`"
             :src="
@@ -1285,13 +1287,8 @@ function rereadChapter() {
             :alt="`第 ${(doubleIndices.singleIdx ?? 0) + 1} 页`"
             :page-index="doubleIndices.singleIdx ?? 0"
             eager
-            :container-class-name="
-              cn(
-                'flex h-full max-h-screen items-center justify-center',
-                doubleIndices.isWideSpread ? 'w-full max-w-[98vw]' : 'w-auto max-w-full'
-              )
-            "
-            class-name="mx-auto max-h-screen object-contain"
+            container-class-name="h-full w-full bg-transparent"
+            class-name="mx-auto h-full w-full object-contain"
             @dimensions="
               (w, h, wide) =>
                 handleImageDimensions(
@@ -1306,7 +1303,7 @@ function rereadChapter() {
       </template>
 
       <template v-else>
-        <div class="flex h-full max-h-screen flex-1 items-center justify-end overflow-hidden">
+        <div class="relative shrink-0 overflow-hidden" :style="doubleSlotStyles.left">
           <ReaderImage
             v-if="doubleIndices.leftIdx !== null"
             :key="`left-${doubleIndices.leftIdx}`"
@@ -1314,21 +1311,24 @@ function rereadChapter() {
             :alt="`第 ${doubleIndices.leftIdx + 1} 页`"
             :page-index="doubleIndices.leftIdx"
             eager
-            container-class-name="ml-auto max-h-screen w-auto max-w-full"
-            class-name="ml-auto max-h-screen w-auto max-w-full object-contain"
+            container-class-name="h-full w-full bg-transparent"
+            class-name="h-full w-full object-contain"
             @dimensions="(w, h, wide) => handleImageDimensions(doubleIndices.leftIdx!, w, h, wide)"
           />
         </div>
-        <div class="flex h-full max-h-screen flex-1 items-center justify-start overflow-hidden">
+        <div
+          v-if="doubleIndices.rightIdx !== null"
+          class="relative shrink-0 overflow-hidden"
+          :style="doubleSlotStyles.right"
+        >
           <ReaderImage
-            v-if="doubleIndices.rightIdx !== null"
             :key="`right-${doubleIndices.rightIdx}`"
             :src="getProcessedUrl(images[doubleIndices.rightIdx].url, reader.quality)"
             :alt="`第 ${doubleIndices.rightIdx + 1} 页`"
             :page-index="doubleIndices.rightIdx"
             eager
-            container-class-name="mr-auto max-h-screen w-auto max-w-full"
-            class-name="mr-auto max-h-screen w-auto max-w-full object-contain"
+            container-class-name="h-full w-full bg-transparent"
+            class-name="h-full w-full object-contain"
             @dimensions="(w, h, wide) => handleImageDimensions(doubleIndices.rightIdx!, w, h, wide)"
           />
         </div>
@@ -1339,117 +1339,147 @@ function rereadChapter() {
     <div
       :class="
         cn(
-          'fixed inset-x-0 bottom-0 z-40 transition-transform duration-300 ease-out',
-          showHUD ? 'translate-y-0' : 'translate-y-full'
+          'fixed inset-x-3 bottom-3 z-40 mx-auto max-w-3xl transition-all duration-300 ease-out',
+          showHUD
+            ? 'translate-y-0 opacity-100'
+            : 'pointer-events-none translate-y-[calc(100%_+_2rem)] opacity-0'
         )
       "
     >
-      <div class="mx-auto mb-3 max-w-3xl px-3 sm:px-4">
-        <div
-          class="rounded-2xl border border-media-ink/12 bg-reader-surface/92 p-3 shadow-panel backdrop-blur-xl"
-        >
-          <div class="flex items-center gap-3">
-            <span class="w-20 shrink-0 text-right font-mono text-caption font-semibold text-accent">
-              第 {{ currentPage + 1 }} 页
-            </span>
-            <div class="relative flex-1">
-              <div
-                v-if="sliderPreview !== null"
-                class="pointer-events-none absolute -top-7 z-10 -translate-x-1/2 rounded-md border border-media-ink/15 bg-reader-surface-2 px-1.5 py-0.5 font-mono text-micro tabular-nums text-media-ink shadow-lg"
-                :style="{
-                  left: `${totalPages > 1 ? (sliderPreview / (totalPages - 1)) * 100 : 0}%`
-                }"
-              >
-                {{ sliderPreview + 1 }}
-              </div>
-              <input
-                type="range"
-                :min="0"
-                :max="Math.max(0, totalPages - 1)"
-                :value="Math.min(currentPage, Math.max(0, totalPages - 1))"
-                aria-label="阅读进度"
-                class="h-1.5 w-full cursor-pointer accent-accent"
-                @input="handleSliderInput"
-                @pointerdown="
-                  sliderPreview = Number(($event.currentTarget as HTMLInputElement).value)
-                "
-                @pointerup="sliderPreview = null"
-                @pointercancel="sliderPreview = null"
-                @blur="sliderPreview = null"
-              />
-            </div>
-            <span class="w-20 shrink-0 font-mono text-caption text-media-ink/60">
-              共 {{ totalPages }} 页
-            </span>
-          </div>
-
-          <p class="mt-1.5 text-center text-micro text-media-ink/55">
-            {{
-              isLastRoastPage
-                ? `讨论页 · 漫画共 ${totalMangaPages} 页`
-                : `第 ${currentPage + 1} 页 / 共 ${totalMangaPages} 页 · 末页为讨论区`
-            }}
-          </p>
-
-          <div
-            class="mt-2.5 flex items-center justify-between gap-2 border-t border-media-ink/10 pt-2.5"
+      <div
+        class="rounded-[22px] border border-media-ink/12 bg-reader-surface/92 p-3 shadow-panel backdrop-blur-xl sm:px-4"
+      >
+        <div class="flex items-center gap-2 sm:gap-3">
+          <span
+            class="shrink-0 whitespace-nowrap font-mono text-[11px] font-bold tabular-nums text-accent sm:text-xs"
           >
+            第 {{ displayPageNumber }} / {{ totalPages }} 页
+          </span>
+
+          <div class="relative min-w-0 flex-1">
+            <div
+              v-if="sliderPreview !== null"
+              class="pointer-events-none absolute -top-8 z-10 -translate-x-1/2 rounded-lg border border-accent/25 bg-reader-surface px-2 py-0.5 font-mono text-[11px] font-semibold tabular-nums text-accent shadow-lg"
+              :style="{
+                left: `${Math.min(90, Math.max(10, totalPages > 1 ? (sliderPreview / (totalPages - 1)) * 100 : 0))}%`
+              }"
+            >
+              {{ sliderPreview + 1 }}
+            </div>
+            <input
+              type="range"
+              :min="0"
+              :max="Math.max(0, totalPages - 1)"
+              :value="Math.min(currentPage, Math.max(0, totalPages - 1))"
+              aria-label="阅读进度"
+              class="reader-slider block w-full"
+              :style="{ '--fill': sliderFill }"
+              @input="handleSliderInput"
+              @pointerdown="
+                sliderPreview = Number(($event.currentTarget as HTMLInputElement).value)
+              "
+              @pointerup="sliderPreview = null"
+              @pointercancel="sliderPreview = null"
+              @blur="sliderPreview = null"
+            />
+          </div>
+
+          <span class="hidden shrink-0 text-[11px] tabular-nums text-media-ink/45 sm:inline">
+            {{ isLastRoastPage ? '讨论页' : `共 ${totalMangaPages} 页` }}
+          </span>
+        </div>
+
+        <div
+          class="mt-2.5 flex items-center justify-between gap-2 border-t border-media-ink/10 pt-2.5"
+        >
+          <button
+            type="button"
+            :disabled="!prevChapter"
+            title="上一话 ["
+            aria-label="上一话"
+            class="flex shrink-0 items-center gap-1 rounded-full bg-media-ink/[0.07] px-2.5 py-1.5 text-xs font-medium text-media-ink/90 transition hover:bg-media-ink/12 disabled:pointer-events-none disabled:opacity-30 sm:px-3"
+            @click="prevChapter && goToChapter(prevChapter.id)"
+          >
+            <ChevronLeft class="h-3.5 w-3.5" />
+            <span class="hidden sm:inline">上一话</span>
+          </button>
+
+          <div class="flex min-w-0 items-center gap-1 sm:gap-1.5">
             <button
               type="button"
-              :disabled="!prevChapter"
-              title="上一话 ["
-              aria-label="上一话"
-              class="flex items-center gap-1.5 rounded-lg border border-media-ink/12 bg-media-ink/[0.07] px-2.5 py-1.5 text-caption text-media-ink/90 transition hover:border-media-ink/25 disabled:pointer-events-none disabled:opacity-35"
-              @click="prevChapter && goToChapter(prevChapter.id)"
+              :aria-label="`章节目录，共 ${allChapters.length} 话`"
+              :class="
+                cn(
+                  'flex items-center gap-1.5 rounded-full px-2.5 py-1.5 text-xs font-medium transition sm:px-3',
+                  isDrawerOpen
+                    ? 'bg-accent-soft text-accent'
+                    : 'bg-media-ink/[0.07] text-media-ink/90 hover:bg-media-ink/12'
+                )
+              "
+              @click="isDrawerOpen = !isDrawerOpen"
             >
-              <ChevronLeft class="h-3.5 w-3.5" />
-              <span class="hidden sm:inline">上一话</span>
+              <List class="h-3.5 w-3.5 text-accent" />
+              <span class="hidden sm:inline">目录</span>
+              <span class="font-mono text-[10px] tabular-nums text-media-ink/50 sm:hidden">{{ allChapters.length }}</span>
             </button>
 
-            <div class="flex items-center gap-1.5 overflow-x-auto no-scrollbar">
-              <button
-                type="button"
-                :aria-label="`章节目录，共 ${allChapters.length} 话`"
-                class="flex items-center gap-1.5 rounded-lg border border-media-ink/12 bg-media-ink/[0.07] px-2.5 py-1.5 text-caption text-media-ink/90 transition hover:border-media-ink/25"
-                @click="isDrawerOpen = true"
-              >
-                <List class="h-3.5 w-3.5 text-accent" />
-                <span class="hidden sm:inline">目录</span>
-                <span class="tabular-nums opacity-60 sm:hidden">{{ allChapters.length }}</span>
-              </button>
-              <button
-                type="button"
-                :aria-label="`本话吐槽${roastsTotal > 0 ? ` ${roastsTotal}` : ''}`"
-                class="flex items-center gap-1.5 rounded-lg border border-media-ink/12 bg-media-ink/[0.07] px-2.5 py-1.5 text-caption text-media-ink/90 transition hover:border-media-ink/25"
-                @click="isRoastsOpen = true"
-              >
-                <MessageSquareQuote class="h-3.5 w-3.5 text-accent" />
-                <span class="hidden sm:inline">吐槽</span>
-                <span v-if="roastsTotal > 0" class="tabular-nums opacity-60">{{ roastsTotal }}</span>
-              </button>
-              <button
-                type="button"
-                aria-label="阅读设置"
-                class="flex items-center gap-1.5 rounded-lg border border-media-ink/12 bg-media-ink/[0.07] px-2.5 py-1.5 text-caption text-media-ink/90 transition hover:border-media-ink/25"
-                @click="isSettingsOpen = !isSettingsOpen"
-              >
-                <Settings2 class="h-3.5 w-3.5" />
-                <span class="hidden sm:inline">设置</span>
-              </button>
-            </div>
+            <button
+              type="button"
+              :aria-label="`本话吐槽${roastsTotal > 0 ? ` ${roastsTotal}` : ''}`"
+              :class="
+                cn(
+                  'flex items-center gap-1.5 rounded-full px-2.5 py-1.5 text-xs font-medium transition sm:px-3',
+                  isRoastsOpen
+                    ? 'bg-accent-soft text-accent'
+                    : 'bg-media-ink/[0.07] text-media-ink/90 hover:bg-media-ink/12'
+                )
+              "
+              @click="isRoastsOpen = !isRoastsOpen"
+            >
+              <MessageSquareQuote class="h-3.5 w-3.5 text-accent" />
+              <span class="hidden sm:inline">吐槽</span>
+              <span v-if="roastsTotal > 0" class="font-mono text-[10px] tabular-nums text-media-ink/50">{{ roastsTotal }}</span>
+            </button>
 
             <button
               type="button"
-              :disabled="!nextChapter"
-              title="下一话 ]"
-              aria-label="下一话"
-              class="flex items-center gap-1.5 rounded-lg border border-media-ink/12 bg-media-ink/[0.07] px-2.5 py-1.5 text-caption text-media-ink/90 transition hover:border-media-ink/25 disabled:pointer-events-none disabled:opacity-35"
-              @click="nextChapter && goToChapter(nextChapter.id)"
+              aria-label="阅读设置"
+              :class="
+                cn(
+                  'flex items-center gap-1.5 rounded-full px-2.5 py-1.5 text-xs font-medium transition sm:px-3',
+                  isSettingsOpen
+                    ? 'bg-accent text-on-accent'
+                    : 'bg-media-ink/[0.07] text-media-ink/90 hover:bg-media-ink/12'
+                )
+              "
+              @click="isSettingsOpen = !isSettingsOpen"
             >
-              <span class="hidden sm:inline">下一话</span>
-              <ChevronRight class="h-3.5 w-3.5" />
+              <Settings2 class="h-3.5 w-3.5" />
+              <span class="hidden sm:inline">设置</span>
+            </button>
+
+            <button
+              type="button"
+              aria-label="快捷键说明"
+              title="快捷键说明 (?)"
+              class="hidden h-8 w-8 items-center justify-center rounded-full text-media-ink/60 transition hover:bg-media-ink/10 hover:text-media-ink sm:flex"
+              @click="showHelp = true"
+            >
+              <Keyboard class="h-3.5 w-3.5" />
             </button>
           </div>
+
+          <button
+            type="button"
+            :disabled="!nextChapter"
+            title="下一话 ]"
+            aria-label="下一话"
+            class="flex shrink-0 items-center gap-1 rounded-full bg-accent-soft px-2.5 py-1.5 text-xs font-semibold text-accent transition hover:bg-accent hover:text-on-accent disabled:pointer-events-none disabled:opacity-30 sm:px-3"
+            @click="nextChapter && goToChapter(nextChapter.id)"
+          >
+            <span class="hidden sm:inline">下一话</span>
+            <ChevronRight class="h-3.5 w-3.5" />
+          </button>
         </div>
       </div>
     </div>
@@ -1459,7 +1489,7 @@ function rereadChapter() {
       aria-hidden="true"
       :class="
         cn(
-          'group fixed bottom-0 left-0 top-0 z-30 w-3 cursor-pointer transition-opacity',
+          'group fixed bottom-0 left-0 top-0 z-30 hidden w-3 cursor-pointer transition-opacity sm:block',
           isDrawerOpen ? 'pointer-events-none opacity-0' : 'opacity-100'
         )
       "
@@ -1470,9 +1500,9 @@ function rereadChapter() {
       "
     >
       <div
-        class="absolute left-0 top-1/2 -translate-y-1/2 rounded-r-lg border border-l-0 border-media-ink/10 bg-media-ink/10 px-1 py-6 text-media-ink/60 opacity-0 transition-opacity group-hover:opacity-100"
+        class="absolute left-0 top-1/2 -translate-y-1/2 rounded-r-full bg-accent-soft/90 px-1.5 py-5 text-accent opacity-0 shadow-lg backdrop-blur-xl transition-opacity group-hover:opacity-100"
       >
-        <BookOpen class="h-3 w-3" />
+        <BookOpen class="h-3.5 w-3.5" />
       </div>
     </div>
 
@@ -1480,7 +1510,7 @@ function rereadChapter() {
       aria-hidden="true"
       :class="
         cn(
-          'group fixed bottom-0 right-0 top-0 z-30 w-3 cursor-pointer transition-opacity',
+          'group fixed bottom-0 right-0 top-0 z-30 hidden w-3 cursor-pointer transition-opacity sm:block',
           isRoastsOpen ? 'pointer-events-none opacity-0' : 'opacity-100'
         )
       "
@@ -1491,9 +1521,9 @@ function rereadChapter() {
       "
     >
       <div
-        class="absolute right-0 top-1/2 -translate-y-1/2 rounded-l-lg border border-r-0 border-media-ink/10 bg-media-ink/10 px-1 py-6 text-media-ink/60 opacity-0 transition-opacity group-hover:opacity-100"
+        class="absolute right-0 top-1/2 -translate-y-1/2 rounded-l-full bg-accent-soft/90 px-1.5 py-5 text-accent opacity-0 shadow-lg backdrop-blur-xl transition-opacity group-hover:opacity-100"
       >
-        <MessageSquareQuote class="h-3 w-3" />
+        <MessageSquareQuote class="h-3.5 w-3.5" />
       </div>
     </div>
 
@@ -1538,35 +1568,38 @@ function rereadChapter() {
     <!-- KEYBOARD HELP MODAL -->
     <div
       v-if="showHelp"
-      class="fixed inset-0 z-[110] flex items-center justify-center bg-black/70 p-4 backdrop-blur-sm"
+      class="fixed inset-0 z-[110] flex items-center justify-center bg-black/65 p-4 backdrop-blur-sm"
       role="dialog"
       aria-modal="true"
       aria-label="快捷键说明"
       @click.self="showHelp = false"
     >
       <div
-        class="w-full max-w-md rounded-2xl border border-media-ink/15 bg-reader-surface p-5 text-media-ink shadow-panel"
+        class="w-full max-w-md rounded-[28px] border border-media-ink/15 bg-reader-surface/96 p-5 text-media-ink shadow-panel sm:p-6"
       >
-        <div class="mb-4 flex items-center justify-between border-b border-media-ink/10 pb-3">
-          <h3 class="text-lead font-semibold">阅读器快捷键</h3>
+        <div class="mb-4 flex items-center justify-between border-b border-media-ink/10 pb-4">
+          <div>
+            <h3 class="text-base font-bold text-media-ink">阅读器快捷键</h3>
+            <p class="mt-0.5 text-[11px] text-media-ink/50">键盘操控，沉浸不中断</p>
+          </div>
           <button
             type="button"
-            aria-label="关闭"
-            class="rounded-lg p-1 text-media-ink/60 hover:bg-media-ink/10 hover:text-media-ink"
+            aria-label="关闭快捷键说明"
+            class="flex h-8 w-8 items-center justify-center rounded-full text-media-ink/65 transition hover:bg-media-ink/10 hover:text-media-ink"
             @click="showHelp = false"
           >
             <X class="h-4 w-4" />
           </button>
         </div>
-        <div class="space-y-2">
+        <div class="space-y-1.5">
           <div
             v-for="item in SHORTCUTS"
             :key="item.key"
-            class="flex items-center justify-between gap-4 rounded-lg bg-media-ink/[0.04] px-3 py-2 text-caption"
+            class="flex items-center justify-between gap-4 rounded-xl px-3 py-2 text-xs transition hover:bg-media-ink/[0.04]"
           >
             <span class="text-media-ink/80">{{ item.desc }}</span>
             <kbd
-              class="shrink-0 rounded border border-media-ink/15 bg-reader-surface-2 px-2 py-0.5 font-mono text-micro text-accent"
+              class="shrink-0 rounded-lg border border-media-ink/15 bg-media-ink/[0.06] px-2.5 py-1 font-mono text-[11px] font-semibold text-accent"
             >
               {{ item.key }}
             </kbd>

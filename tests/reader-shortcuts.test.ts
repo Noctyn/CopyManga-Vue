@@ -3,6 +3,7 @@ import { flushPromises, mount } from '@vue/test-utils';
 import { createPinia, setActivePinia } from 'pinia';
 import { createMemoryHistory, createRouter } from 'vue-router';
 import { useReaderStore } from '@/stores/reader';
+import ReaderImage from '@/components/reader/ReaderImage.vue';
 import ReaderView from '@/views/ReaderView.vue';
 
 vi.mock('@/services/api', async (importOriginal) => {
@@ -131,5 +132,83 @@ describe('ReaderView keyboard shortcuts & RTL/LTR paging', () => {
     window.dispatchEvent(new KeyboardEvent('keydown', { key: 'p' }));
     await flushPromises();
     expect(reader.spreadOffset).toBe(true);
+  });
+
+  it('falls back to full-viewport immersive stage when native fullscreen is blocked and restores HUD cleanly', async () => {
+    const { wrapper: w } = await mountReader();
+    const originalReq = document.documentElement.requestFullscreen;
+
+    Object.defineProperty(document, 'fullscreenEnabled', { value: true, configurable: true });
+    document.documentElement.requestFullscreen = vi
+      .fn()
+      .mockRejectedValue(new Error('Permissions check failed'));
+
+    try {
+      window.dispatchEvent(new KeyboardEvent('keydown', { key: 'f' }));
+      await flushPromises();
+      await flushPromises();
+
+      // Switch to single mode and check HUD-hidden stage fills viewport
+      window.dispatchEvent(new KeyboardEvent('keydown', { key: 'm' }));
+      await flushPromises();
+
+      const stage = w.find('main[aria-label="漫画阅读器"]');
+      expect(stage.exists()).toBe(true);
+      expect(stage.classes()).toContain('fixed');
+      expect(document.body.style.overflow).toBe('hidden');
+
+      const firstImg = w.find('main[aria-label="漫画阅读器"] img');
+      expect(firstImg.exists()).toBe(true);
+      expect(firstImg.classes()).toContain('h-full');
+      expect(firstImg.classes()).toContain('object-contain');
+
+      // Tap exit affordance works without keyboard
+      const exitBtn = w.find('button[aria-label="退出全屏"]');
+      expect(exitBtn.exists()).toBe(true);
+      await exitBtn.trigger('click');
+      await flushPromises();
+
+      expect(stage.classes()).not.toContain('fixed');
+      expect(document.body.style.overflow).toBe('');
+      const singleStage = w.find('main div.fixed.inset-0');
+      expect(singleStage.exists()).toBe(true);
+      expect((singleStage.element as HTMLElement).style.paddingTop).toBe('72px');
+    } finally {
+      document.documentElement.requestFullscreen = originalReq;
+      Reflect.deleteProperty(document, 'fullscreenEnabled');
+      document.body.style.overflow = '';
+    }
+  });
+
+  it('sizes double-page slots by real image aspect ratios instead of half-width flex-1 letterbox boxes', async () => {
+    const { wrapper: w } = await mountReader();
+    const reader = useReaderStore();
+
+    reader.setMode('double');
+    await flushPromises();
+
+    const imgs = w.findAllComponents(ReaderImage);
+    expect(imgs.length).toBe(2);
+    imgs[0].vm.$emit('dimensions', 1200, 2000, false); // ratio 0.6
+    imgs[1].vm.$emit('dimensions', 1500, 2000, false); // ratio 0.75
+    await flushPromises();
+
+    const stage = w.find('main div.fixed.inset-0');
+    const slots = stage.findAll(':scope > div.shrink-0');
+    expect(slots.length).toBe(2);
+    for (const slot of slots) {
+      expect(slot.classes()).not.toContain('flex-1');
+    }
+
+    const leftStyle = (slots[0].element as HTMLElement).style;
+    const rightStyle = (slots[1].element as HTMLElement).style;
+    const wL = Number.parseFloat(leftStyle.width);
+    const hL = Number.parseFloat(leftStyle.height);
+    const wR = Number.parseFloat(rightStyle.width);
+    const hR = Number.parseFloat(rightStyle.height);
+    expect(hL).toBeGreaterThan(100);
+    expect(hR).toBe(hL);
+    expect(Math.abs(wL / hL - 0.6)).toBeLessThan(0.01);
+    expect(Math.abs(wR / hR - 0.75)).toBeLessThan(0.01);
   });
 });

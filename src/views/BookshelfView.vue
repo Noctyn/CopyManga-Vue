@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue';
-import { BookMarked, Trash2, BookOpen, Compass, RefreshCw, LogIn, Search, X } from 'lucide-vue-next';
+import { BookMarked, Trash2, BookOpen, Compass, RefreshCw, LogIn, Search, X, Play } from 'lucide-vue-next';
 import { describeApiError, fetchAllBookshelf, toggleBookshelfCollect } from '@/services/api';
 import type { BookshelfItem } from '@/services/types';
 import { useAuthStore } from '@/stores/auth';
@@ -11,6 +11,8 @@ import { toast } from '@/composables/useToast';
 import MangaCardSkeleton from '@/components/manga/MangaCardSkeleton.vue';
 import SmartImage from '@/components/ui/SmartImage.vue';
 import UiEmptyState from '@/components/ui/UiEmptyState.vue';
+import UiButton from '@/components/ui/UiButton.vue';
+import PageHeader from '@/components/ui/PageHeader.vue';
 import { cn } from '@/lib/utils';
 
 usePageTitle('我的书架');
@@ -99,70 +101,61 @@ const visibleItems = computed(() => {
 </script>
 
 <template>
-  <div class="space-y-6">
-    <div
-      class="panel flex flex-col gap-4 p-5 sm:flex-row sm:items-center sm:justify-between"
+  <div class="space-y-8">
+    <PageHeader
+      title="我的书架"
+      eyebrow="My library"
+      :count="auth.isAuthenticated && items.length > 0 ? items.length : undefined"
+      :description="
+        auth.isAuthenticated
+          ? `${auth.user?.nickname || auth.user?.username ? `${auth.user.nickname || auth.user.username} · ` : ''}与 CopyManga 账号云端同步的追更书目`
+          : '登录后即可同步你的收藏'
+      "
     >
-      <div>
-        <h1 class="flex items-center gap-2 text-title font-bold tracking-tight text-ink">
-          <BookMarked class="h-5 w-5 text-accent" />
-          <span>我的书架</span>
-          <span
-            v-if="auth.user"
-            class="max-w-32 truncate rounded bg-accent-soft px-1.5 py-0.5 text-micro font-medium text-accent"
-          >
-            {{ auth.user.nickname || auth.user.username }}
-          </span>
-        </h1>
-        <p class="mt-1 text-caption text-ink-3">
-          {{ auth.isAuthenticated ? '与 CopyManga 账号云端同步的追更书目' : '登录后即可同步你的收藏' }}
-        </p>
-      </div>
-
-      <div class="flex items-center gap-2.5">
-        <span v-if="items.length > 0" class="text-caption tabular-nums text-ink-3">
-          {{ items.length }} 部收藏
-        </span>
-        <button
-          type="button"
-          :disabled="loading || !auth.isAuthenticated"
-          class="flex h-8.5 items-center gap-1.5 rounded-lg border border-line bg-elevated px-3 text-caption text-ink-2 transition hover:border-line-strong hover:text-ink disabled:opacity-40"
+      <template #icon><BookMarked class="h-5 w-5" /></template>
+      <template #actions>
+        <UiButton
+          variant="soft"
+          size="sm"
+          :loading="loading && auth.isAuthenticated"
+          :disabled="!auth.isAuthenticated"
           @click="load"
         >
-          <RefreshCw :class="cn('h-3 w-3', loading && 'animate-spin')" />
-          刷新
-        </button>
-      </div>
-    </div>
+          <RefreshCw v-if="!loading" class="h-3.5 w-3.5" />
+          刷新书架
+        </UiButton>
+      </template>
+    </PageHeader>
 
     <div
       v-if="auth.isAuthenticated && items.length > 0"
-      class="flex flex-col gap-2.5 sm:flex-row sm:items-center sm:justify-between"
+      class="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between"
     >
-      <div class="relative w-full sm:w-64">
+      <div class="relative w-full sm:w-72">
         <Search
-          class="pointer-events-none absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-ink-3"
+          class="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-ink-3"
         />
         <input
           v-model="keyword"
           placeholder="搜索书名或作者"
-          class="h-9 w-full rounded-lg border border-line bg-surface pl-9 pr-8 text-caption text-ink transition placeholder:text-ink-3 focus:border-accent/60"
+          aria-label="搜索书架"
+          class="input-base h-10 rounded-full pl-10 pr-9 text-xs"
         />
         <button
           v-if="keyword"
           type="button"
           aria-label="清空搜索"
-          class="absolute right-2 top-1/2 -translate-y-1/2 rounded p-0.5 text-ink-3 hover:text-ink"
+          class="absolute right-2.5 top-1/2 flex h-6 w-6 -translate-y-1/2 items-center justify-center rounded-full text-ink-3 hover:bg-elevated hover:text-ink"
           @click="keyword = ''"
         >
           <X class="h-3 w-3" />
         </button>
       </div>
 
-      <div class="flex items-center gap-1 rounded-lg border border-line bg-elevated p-0.5 text-caption">
+      <div class="flex w-fit items-center gap-1 rounded-full border border-line bg-elevated p-1 text-xs">
         <button
           v-for="opt in [
-            { id: 'default' as const, label: '默认' },
+            { id: 'default' as const, label: '默认排序' },
             { id: 'name' as const, label: '按名称' },
             { id: 'reading' as const, label: '有进度优先' }
           ]"
@@ -170,9 +163,9 @@ const visibleItems = computed(() => {
           type="button"
           :class="
             cn(
-              'rounded-md px-2.5 py-1.5 transition',
+              'rounded-full px-3 py-1.5 font-medium transition-all',
               sortMode === opt.id
-                ? 'bg-surface font-medium text-accent'
+                ? 'bg-surface text-accent shadow-xs'
                 : 'text-ink-3 hover:text-ink-2'
             )
           "
@@ -187,31 +180,20 @@ const visibleItems = computed(() => {
       v-if="!auth.isAuthenticated"
       title="登录后查看云端书架"
       description="同步你的收藏、阅读进度与评论记录"
+      class-name="py-20"
     >
       <template #icon><LogIn class="h-6 w-6" /></template>
       <template #action>
-        <button
-          type="button"
-          class="rounded-xl bg-accent px-4 py-2 text-caption font-semibold text-on-accent transition hover:bg-accent-hi"
-          @click="ui.loginModalOpen = true"
-        >
-          立即登录
-        </button>
+        <UiButton variant="primary" @click="ui.loginModalOpen = true">立即登录</UiButton>
       </template>
     </UiEmptyState>
 
-    <MangaCardSkeleton v-else-if="loading" :count="6" mode="card" />
+    <MangaCardSkeleton v-else-if="loading" :count="12" mode="card" />
 
     <UiEmptyState v-else-if="error" title="书架加载失败" :description="error">
       <template #icon><BookMarked class="h-6 w-6" /></template>
       <template #action>
-        <button
-          type="button"
-          class="rounded-xl bg-accent px-4 py-2 text-caption font-semibold text-on-accent"
-          @click="load"
-        >
-          重试
-        </button>
+        <UiButton variant="primary" @click="load">重试</UiButton>
       </template>
     </UiEmptyState>
 
@@ -224,7 +206,7 @@ const visibleItems = computed(() => {
       <template #action>
         <RouterLink
           to="/comics"
-          class="flex items-center gap-2 rounded-xl bg-accent px-4 py-2 text-caption font-semibold text-on-accent"
+          class="inline-flex items-center gap-2 rounded-full bg-accent px-5 py-2.5 text-xs font-semibold text-on-accent transition hover:bg-accent-hi"
         >
           <Compass class="h-3.5 w-3.5" />
           浏览发现
@@ -239,21 +221,15 @@ const visibleItems = computed(() => {
     >
       <template #icon><Search class="h-6 w-6" /></template>
       <template #action>
-        <button
-          type="button"
-          class="rounded-xl bg-accent px-4 py-2 text-caption font-semibold text-on-accent"
-          @click="keyword = ''"
-        >
-          清空搜索
-        </button>
+        <UiButton variant="primary" @click="keyword = ''">清空搜索</UiButton>
       </template>
     </UiEmptyState>
 
-    <div v-else class="grid grid-cols-2 gap-3 sm:grid-cols-3 sm:gap-4 md:grid-cols-4 lg:grid-cols-6">
+    <div v-else class="grid gap-3 [grid-template-columns:repeat(auto-fill,minmax(var(--card-min,104px),1fr))] sm:gap-4 sm:[--card-min:124px]">
       <div
         v-for="(item, idx) in visibleItems"
         :key="item.uuid"
-        class="group relative flex h-full flex-col overflow-hidden rounded-xl border border-line bg-surface transition-[border-color,transform] duration-200 hover:-translate-y-0.5 hover:border-accent/55"
+        class="group relative flex h-full flex-col overflow-hidden rounded-2xl border border-line bg-surface transition-all duration-200 hover:-translate-y-0.5 hover:border-accent/40 hover:shadow-glow-sm"
       >
         <RouterLink
           :to="`/comic/${item.comic.path_word}`"
@@ -266,35 +242,49 @@ const visibleItems = computed(() => {
             :alt="item.comic.name"
             :eager="idx < 6"
             wrapper-class="h-full w-full"
-            img-class="transition-transform duration-500 group-hover:scale-[1.03]"
+            img-class="transition-transform duration-500 group-hover:scale-[1.04]"
           />
         </RouterLink>
 
         <button
           type="button"
           aria-label="从书架移除"
-          class="absolute right-2 top-2 z-10 rounded-md bg-black/70 p-1.5 text-white opacity-0 ring-1 ring-white/15 backdrop-blur-sm transition hover:bg-danger focus:opacity-100 group-hover:opacity-100"
+          class="absolute right-2 top-2 z-10 flex h-8 w-8 items-center justify-center rounded-full bg-black/60 text-white ring-1 ring-white/15 backdrop-blur-xl transition hover:bg-danger focus-visible:bg-danger md:opacity-85 md:hover:opacity-100"
           @click="handleRemove(item.comic.uuid, item.comic.name)"
         >
           <Trash2 class="h-3.5 w-3.5" />
         </button>
 
-        <div class="flex flex-1 flex-col p-2.5">
+        <div class="flex flex-1 flex-col gap-1.5 p-3">
           <RouterLink
             :to="`/comic/${item.comic.path_word}`"
             :target="targetAttr"
             :rel="relAttr"
-            class="line-clamp-1 text-small font-medium text-ink transition-colors hover:text-accent"
+            class="line-clamp-1 text-[13px] font-semibold text-ink transition-colors hover:text-accent"
             :title="item.comic.name"
           >
             {{ item.comic.name }}
           </RouterLink>
-          <p class="mt-1 truncate text-caption text-ink-3">
+          <p class="truncate text-[11px] text-ink-3">
             {{ item.comic.author.map((a) => a.name).join(' / ') || '未知作者' }}
           </p>
-          <p v-if="item.last_browse" class="mt-auto truncate pt-1.5 text-micro font-medium text-accent">
-            看到 {{ item.last_browse.chapter_name }}
-          </p>
+
+          <template v-if="item.last_browse">
+            <p class="mt-0.5 truncate text-[11px] font-medium text-accent">
+              {{ item.last_browse.chapter_name }}
+            </p>
+            <RouterLink
+              v-if="item.last_browse.chapter_uuid"
+              :to="`/comic/${item.comic.path_word}/chapter/${item.last_browse.chapter_uuid}`"
+              :target="targetAttr"
+              :rel="relAttr"
+              class="mt-auto inline-flex w-fit items-center gap-1 rounded-full bg-accent-soft px-2.5 py-1 text-[11px] font-semibold text-accent transition hover:bg-accent hover:text-on-accent"
+            >
+              <Play class="h-2.5 w-2.5 fill-current" />
+              继续阅读
+            </RouterLink>
+          </template>
+          <div v-else class="mt-auto pt-0.5 text-[11px] text-ink-3/70">未开始阅读</div>
         </div>
       </div>
     </div>

@@ -33,7 +33,7 @@ watch(
 
 const placeholderBg = computed(() => {
   const hue = hashHue(props.src || props.alt || 'comic');
-  return `hsl(${hue} 18% 20% / 0.35)`;
+  return `hsl(${hue} 40% 52% / 0.14)`;
 });
 
 function onLoad() {
@@ -68,7 +68,7 @@ watch(imgEl, (el) => {
       :decoding="eager ? 'sync' : 'async'"
       :class="
         cn(
-          'h-full w-full object-cover transition-[opacity,transform] duration-300 ease-out',
+          'h-full w-full object-cover transition-opacity duration-500 ease-out',
           loaded ? 'opacity-100' : 'opacity-0',
           imgClass
         )
@@ -78,10 +78,10 @@ watch(imgEl, (el) => {
     />
     <div
       v-else-if="failed || !src"
-      class="flex h-full w-full items-center justify-center bg-elevated text-ink-3"
+      class="flex h-full w-full flex-col items-center justify-center gap-1.5 bg-gradient-to-br from-accent/20 via-elevated to-signal/20 text-ink-3"
       :aria-label="alt"
     >
-      <ImageOff class="h-5 w-5 opacity-50" />
+      <ImageOff class="h-5 w-5 opacity-45" />
     </div>
   </div>
 </template>

@@ -8,7 +8,6 @@ export type ViewMode = 'grid' | 'card' | 'list';
 export type ChapterViewMode = 'list' | 'grid';
 
 interface StoredUiPreferences {
-  sidebarCollapsed: boolean;
   viewMode: ViewMode;
   chapterViewMode: ChapterViewMode;
   openInNewTab: boolean;
@@ -16,7 +15,6 @@ interface StoredUiPreferences {
 }
 
 const DEFAULTS: StoredUiPreferences = {
-  sidebarCollapsed: false,
   viewMode: 'card',
   chapterViewMode: 'list',
   openInNewTab: false,
@@ -26,7 +24,6 @@ const DEFAULTS: StoredUiPreferences = {
 export const useUiStore = defineStore('ui', () => {
   const initial = { ...DEFAULTS, ...loadJson<Partial<StoredUiPreferences>>(STORAGE_KEY, {}) };
 
-  const sidebarCollapsed = ref<boolean>(initial.sidebarCollapsed);
   const viewMode = ref<ViewMode>(initial.viewMode);
   const chapterViewMode = ref<ChapterViewMode>(initial.chapterViewMode);
   const openInNewTab = ref<boolean>(initial.openInNewTab);
@@ -41,17 +38,11 @@ export const useUiStore = defineStore('ui', () => {
 
   function persist() {
     saveJson<StoredUiPreferences>(STORAGE_KEY, {
-      sidebarCollapsed: sidebarCollapsed.value,
       viewMode: viewMode.value,
       chapterViewMode: chapterViewMode.value,
       openInNewTab: openInNewTab.value,
       recentSearches: recentSearches.value
     });
-  }
-
-  function toggleSidebar() {
-    sidebarCollapsed.value = !sidebarCollapsed.value;
-    persist();
   }
 
   function setViewMode(mode: ViewMode) {
@@ -85,7 +76,6 @@ export const useUiStore = defineStore('ui', () => {
   }
 
   return {
-    sidebarCollapsed,
     viewMode,
     chapterViewMode,
     openInNewTab,
@@ -93,7 +83,6 @@ export const useUiStore = defineStore('ui', () => {
     searchModalOpen,
     loginModalOpen,
     mobileDrawerOpen,
-    toggleSidebar,
     setViewMode,
     setChapterViewMode,
     setOpenInNewTab,

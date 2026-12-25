@@ -7,6 +7,8 @@ import { usePageTitle } from '@/composables/usePageTitle';
 import { useRetry } from '@/composables/useRetry';
 import UiSkeleton from '@/components/ui/UiSkeleton.vue';
 import UiEmptyState from '@/components/ui/UiEmptyState.vue';
+import UiButton from '@/components/ui/UiButton.vue';
+import PageHeader from '@/components/ui/PageHeader.vue';
 import { cn } from '@/lib/utils';
 
 usePageTitle('分类索引');
@@ -49,15 +51,11 @@ const tags = computed(() => {
 </script>
 
 <template>
-  <div v-if="loading" class="space-y-6">
-    <div class="panel space-y-4 p-5">
-      <UiSkeleton class-name="h-5 w-36 rounded" />
-      <div class="flex flex-wrap gap-1.5">
-        <UiSkeleton v-for="i in 18" :key="i" class-name="h-7 w-9 rounded-lg" />
-      </div>
-    </div>
-    <div class="grid grid-cols-2 gap-2.5 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-6">
-      <UiSkeleton v-for="i in 24" :key="i" class-name="h-12 rounded-xl" />
+  <div v-if="loading" class="space-y-8">
+    <UiSkeleton class-name="h-20 w-full rounded-3xl" />
+    <UiSkeleton class-name="h-12 w-full rounded-full" />
+    <div class="grid grid-cols-2 gap-3 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-6">
+      <UiSkeleton v-for="i in 24" :key="i" class-name="h-20 rounded-2xl" />
     </div>
   </div>
 
@@ -65,87 +63,86 @@ const tags = computed(() => {
     v-else-if="error || !data"
     title="分类数据加载异常"
     :description="error || undefined"
+    class-name="mt-6"
   >
     <template #icon><Tags class="h-6 w-6" /></template>
     <template #action>
-      <button
-        type="button"
-        class="rounded-xl bg-accent px-4 py-2 text-caption font-semibold text-on-accent"
-        @click="retry"
-      >
-        重新加载
-      </button>
+      <UiButton variant="primary" @click="retry">重新加载</UiButton>
     </template>
   </UiEmptyState>
 
   <div v-else class="space-y-6">
-    <div class="panel overflow-hidden">
-      <div
-        class="flex flex-col gap-4 p-5 sm:flex-row sm:items-center sm:justify-between"
-      >
-        <div>
-          <h1 class="flex items-center gap-2 text-title font-bold tracking-tight text-ink">
-            <Tags class="h-5 w-5 text-accent" />
-            <span>全部题材</span>
-            <span
-              class="rounded bg-elevated px-1.5 py-0.5 text-micro font-medium tabular-nums text-ink-3"
-            >
-              {{ data.allTags.length }}
-            </span>
-          </h1>
-          <p class="mt-1 text-caption text-ink-3">点击任意标签探索对应题材作品</p>
-        </div>
-
+    <PageHeader
+      title="全部题材"
+      eyebrow="Genre index"
+      :count="data.allTags.length"
+      description="点击任意标签探索对应题材作品"
+    >
+      <template #icon><Tags class="h-5 w-5" /></template>
+      <template #actions>
         <div class="relative w-full sm:w-64">
           <Search
-            class="pointer-events-none absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-ink-3"
+            class="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-ink-3"
           />
           <input
             v-model="query"
-            placeholder="过滤标签"
-            class="h-9 w-full rounded-lg border border-line bg-elevated pl-9 pr-3 text-caption text-ink transition placeholder:text-ink-3 focus:border-accent/60"
+            placeholder="过滤标签名称"
+            aria-label="过滤题材标签"
+            class="input-base h-10 rounded-full pl-10 text-xs"
           />
         </div>
-      </div>
+      </template>
+    </PageHeader>
 
-      <div class="flex flex-wrap gap-1 border-t border-line p-4">
-        <button
-          type="button"
-          :class="
-            cn(
-              'h-7 rounded-lg px-2.5 text-caption font-medium transition',
-              activeLetter === 'all'
-                ? 'bg-accent text-on-accent'
-                : 'bg-elevated text-ink-3 hover:text-ink'
-            )
-          "
-          @click="
-            activeLetter = 'all';
-            query = '';
-          "
-        >
-          全部
-        </button>
-        <button
-          v-for="group in data.groups.filter((g) => g.letter !== '全部')"
-          :key="group.id"
-          type="button"
-          :class="
-            cn(
-              'h-7 min-w-7 rounded-lg px-2 text-caption font-medium transition',
-              activeLetter === group.id
-                ? 'bg-accent text-on-accent'
-                : 'bg-elevated text-ink-3 hover:text-ink'
-            )
-          "
-          @click="
-            activeLetter = group.id;
-            query = '';
-          "
-        >
-          {{ group.letter }}
-        </button>
-      </div>
+    <!-- Sticky glass letter bar -->
+    <nav
+      aria-label="拼音首字母索引"
+      class="glass-bar sticky top-24 z-20 flex items-center gap-1 overflow-x-auto rounded-full px-2.5 py-2 no-scrollbar"
+    >
+      <button
+        type="button"
+        :class="
+          cn(
+            'h-8 shrink-0 rounded-full px-3.5 text-xs font-semibold transition-all',
+            activeLetter === 'all'
+              ? 'bg-accent text-on-accent shadow-glow-sm'
+              : 'text-ink-2 hover:bg-elevated hover:text-ink'
+          )
+        "
+        @click="
+          activeLetter = 'all';
+          query = '';
+        "
+      >
+        全部
+      </button>
+      <button
+        v-for="group in data.groups.filter((g) => g.letter !== '全部')"
+        :key="group.id"
+        type="button"
+        :class="
+          cn(
+            'h-8 min-w-8 shrink-0 rounded-full px-2.5 text-xs font-semibold transition-all',
+            activeLetter === group.id
+              ? 'bg-accent text-on-accent shadow-glow-sm'
+              : 'text-ink-2 hover:bg-elevated hover:text-ink'
+          )
+        "
+        @click="
+          activeLetter = group.id;
+          query = '';
+        "
+      >
+        {{ group.letter }}
+      </button>
+    </nav>
+
+    <div class="flex items-center justify-between px-1 text-xs text-ink-3">
+      <span>
+        {{ activeLetter === 'all' ? '全部题材' : `首字母 ${activeLetter.toUpperCase()}` }}
+        <template v-if="query.trim()"> · 匹配「{{ query.trim() }}」</template>
+      </span>
+      <span class="tabular-nums">{{ tags.length }} 个标签</span>
     </div>
 
     <UiEmptyState
@@ -156,20 +153,27 @@ const tags = computed(() => {
       <template #icon><Tags class="h-6 w-6" /></template>
     </UiEmptyState>
 
-    <div v-else class="grid grid-cols-2 gap-2.5 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-6">
+    <div v-else class="grid grid-cols-2 gap-3 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 xl:grid-cols-6">
       <RouterLink
         v-for="tag in tags"
         :key="tag.theme"
         :to="`/comics?theme=${encodeURIComponent(tag.theme)}`"
-        class="group flex items-center justify-between gap-2 rounded-xl border border-line bg-surface px-3.5 py-3 transition-colors hover:border-accent/55 hover:bg-elevated/60"
+        class="group relative flex flex-col justify-between gap-3 overflow-hidden rounded-2xl border border-line bg-surface/80 p-4 transition-all duration-200 hover:-translate-y-0.5 hover:border-accent/40 hover:bg-surface hover:shadow-glow-sm"
       >
-        <span class="truncate text-caption font-medium text-ink-2 transition-colors group-hover:text-accent">
+        <div
+          class="pointer-events-none absolute -right-6 -top-6 h-16 w-16 rounded-full bg-accent/0 blur-xl transition-all duration-300 group-hover:bg-accent/20"
+        />
+        <span class="relative line-clamp-1 text-sm font-semibold text-ink transition group-hover:text-accent">
           {{ tag.name }}
         </span>
-        <span class="flex shrink-0 items-center gap-1 text-micro tabular-nums text-ink-3">
-          {{ tag.count.toLocaleString() }}
-          <ArrowUpRight class="h-3 w-3 opacity-0 transition-opacity group-hover:opacity-100" />
-        </span>
+        <div class="relative flex items-center justify-between text-[11px] text-ink-3">
+          <span class="tabular-nums">{{ tag.count.toLocaleString() }} 部</span>
+          <span
+            class="flex h-6 w-6 items-center justify-center rounded-full bg-elevated transition group-hover:bg-accent group-hover:text-on-accent"
+          >
+            <ArrowUpRight class="h-3 w-3" />
+          </span>
+        </div>
       </RouterLink>
     </div>
   </div>

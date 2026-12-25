@@ -129,7 +129,11 @@ export function describeApiError(err: unknown, fallback = '加载失败，请稍
   if (err instanceof ApiError) {
     if (err.isTimeout) return '请求超时，请检查网络后点击「重试」';
     if (err.status === 429) return '请求过于频繁，请稍后再试';
-    if (err.status >= 500) return '服务暂时不可用，请稍后点击「重试」';
+    if (err.status >= 500) {
+      return /[^\x20-\x7E]/.test(err.message)
+        ? err.message
+        : '服务暂时不可用，请稍后点击「重试」';
+    }
     if (err.isNetwork) return '网络连接异常，请检查网络后点击「重试」';
     return err.message || fallback;
   }

@@ -7,18 +7,18 @@ import {
   ChevronDown,
   ChevronUp,
   RotateCcw,
-  Check
+  X
 } from 'lucide-vue-next';
 import { describeApiError, fetchComicsList, fetchFilterCategories } from '@/services/api';
 import type { ComicItem, FilterTag } from '@/services/types';
-import { useUiStore } from '@/stores/ui';
 import { usePageTitle } from '@/composables/usePageTitle';
 import { useRetry } from '@/composables/useRetry';
-import MangaCard from '@/components/manga/MangaCard.vue';
-import MangaCardSkeleton from '@/components/manga/MangaCardSkeleton.vue';
+import MangaCardGrid from '@/components/manga/MangaCardGrid.vue';
 import PaginationBar from '@/components/ui/PaginationBar.vue';
 import ViewModeToggle from '@/components/ui/ViewModeToggle.vue';
 import UiEmptyState from '@/components/ui/UiEmptyState.vue';
+import UiButton from '@/components/ui/UiButton.vue';
+import PageHeader from '@/components/ui/PageHeader.vue';
 import { cn } from '@/lib/utils';
 
 const DEFAULT_THEMES = [
@@ -67,7 +67,6 @@ const PAGE_SIZE = 50;
 
 const route = useRoute();
 const router = useRouter();
-const ui = useUiStore();
 const { retryKey, retry } = useRetry();
 
 const currentTheme = computed(() => String(route.query.theme || ''));
@@ -84,6 +83,7 @@ const loading = ref(true);
 const error = ref<string | null>(null);
 const dynamicTags = ref<FilterTag[]>([]);
 const expanded = ref(false);
+const mobileFiltersOpen = ref(false);
 
 onMounted(() => {
   fetchFilterCategories()
@@ -125,6 +125,27 @@ const visibleThemes = computed(() => {
 const activeCount = computed(
   () => [currentTheme.value, currentRegion.value, currentStatus.value].filter(Boolean).length
 );
+
+const activeFilterTags = computed(() => {
+  const tags: Array<{ key: string; label: string }> = [];
+  if (currentTheme.value) {
+    tags.push({ key: 'theme', label: currentThemeLabel.value || currentTheme.value });
+  }
+  if (currentRegion.value) {
+    tags.push({
+      key: 'region',
+      label: REGIONS.find((r) => r.value === currentRegion.value)?.label || currentRegion.value
+    });
+  }
+  if (currentStatus.value) {
+    tags.push({
+      key: 'status',
+      label: STATUSES.find((s) => s.value === currentStatus.value)?.label || currentStatus.value
+    });
+  }
+  return tags;
+});
+
 const totalPages = computed(() => Math.ceil(total.value / PAGE_SIZE));
 
 let reqSeq = 0;
@@ -182,37 +203,74 @@ function resetFilters() {
 </script>
 
 <template>
-  <div class="space-y-6">
-    <!-- Filter Panel -->
-    <div class="panel overflow-hidden">
-      <div
-        class="flex flex-col gap-3 border-b border-line p-5 sm:flex-row sm:items-center sm:justify-between"
-      >
-        <div>
-          <h1 class="flex items-center gap-2 text-title font-bold tracking-tight text-ink">
-            <Compass class="h-5 w-5 text-accent" />
-            <span>漫画发现</span>
-            <span
-              v-if="activeCount > 0"
-              class="rounded bg-accent-soft px-1.5 py-0.5 text-micro font-semibold tabular-nums text-accent"
-            >
-              {{ activeCount }} 个筛选
-            </span>
-          </h1>
-          <p class="mt-1 text-caption text-ink-3">
-            <template v-if="total > 0">
-              共 <span class="font-medium tabular-nums text-ink-2">{{ total.toLocaleString() }}</span>
-              部作品{{ currentThemeLabel && currentTheme ? ` · ${currentThemeLabel}` : '' }}
-            </template>
-            <template v-else>按题材、地区、状态自由组合筛选</template>
-          </p>
-        </div>
+  <div class="space-y-8">
+    <PageHeader
+      title="漫画发现"
+      eyebrow="Explore library"
+      :description="
+        total > 0
+          ? `共 ${total.toLocaleString()} 部作品，按题材、地区与状态自由组合`
+          : '按题材、地区、状态自由组合筛选'
+      "
+    >
+      <template #icon><Compass class="h-5 w-5" /></template>
+      <template #actions>
+        <UiButton
+          variant="soft"
+          size="sm"
+          class="md:hidden"
+          :aria-expanded="mobileFiltersOpen"
+          @click="mobileFiltersOpen = !mobileFiltersOpen"
+        >
+          <SlidersHorizontal class="h-3.5 w-3.5" />
+          筛选{{ activeCount > 0 ? ` (${activeCount})` : '' }}
+        </UiButton>
+        <ViewModeToggle />
+      </template>
+    </PageHeader>
 
-        <div class="flex flex-wrap items-center gap-2">
+    <!-- Active filter summary chips -->
+    <div v-if="activeFilterTags.length > 0" class="flex flex-wrap items-center gap-2">
+      <span class="text-xs text-ink-3">当前筛选：</span>
+      <button
+        v-for="tag in activeFilterTags"
+        :key="tag.key"
+        type="button"
+        :aria-label="`移除筛选 ${tag.label}`"
+        class="flex items-center gap-1 rounded-full bg-accent-soft px-3 py-1 text-xs font-medium text-accent transition hover:bg-accent/20"
+        @click="updateQuery(tag.key, '')"
+      >
+        {{ tag.label }}
+        <X class="h-3 w-3" />
+      </button>
+      <button
+        type="button"
+        class="flex items-center gap-1 px-2 py-1 text-xs text-ink-3 transition hover:text-ink"
+        @click="resetFilters"
+      >
+        <RotateCcw class="h-3 w-3" />
+        全部重置
+      </button>
+    </div>
+
+    <!-- Filter panel -->
+    <section class="glass-panel overflow-hidden" aria-label="筛选条件">
+      <div class="flex items-center justify-between border-b border-line px-4 py-3 sm:px-5">
+        <div class="flex items-center gap-2 text-xs font-semibold text-ink-2">
+          <SlidersHorizontal class="h-3.5 w-3.5 text-accent" />
+          多维筛选
+          <span
+            v-if="activeCount > 0"
+            class="rounded-full bg-signal px-2 py-0.5 text-[10px] font-bold text-on-signal"
+          >
+            {{ activeCount }}
+          </span>
+        </div>
+        <div class="flex items-center gap-2">
           <button
             v-if="activeCount > 0"
             type="button"
-            class="flex h-8 items-center gap-1 rounded-lg border border-line px-2.5 text-caption text-ink-3 transition hover:border-line-strong hover:text-ink"
+            class="flex items-center gap-1 rounded-full px-2.5 py-1 text-xs text-ink-3 transition hover:text-ink"
             @click="resetFilters"
           >
             <RotateCcw class="h-3 w-3" />
@@ -220,29 +278,27 @@ function resetFilters() {
           </button>
           <RouterLink
             to="/filter"
-            class="flex h-8 items-center gap-1 rounded-lg border border-line bg-elevated px-2.5 text-caption text-ink-2 transition hover:border-line-strong hover:text-ink"
+            class="rounded-full bg-elevated px-3 py-1.5 text-xs text-ink-2 transition hover:bg-accent-soft hover:text-accent"
           >
-            <SlidersHorizontal class="h-3 w-3" />
-            全部题材
+            完整题材索引
           </RouterLink>
-          <ViewModeToggle />
         </div>
       </div>
 
-      <div :class="cn('divide-y divide-line px-5 py-1.5', error && 'hidden')">
-        <div class="flex items-start gap-3 py-2.5">
-          <span class="w-10 shrink-0 pt-1.5 text-caption font-medium text-ink-3">题材</span>
-          <div class="flex flex-1 flex-wrap items-center gap-1">
+      <div :class="cn('divide-y divide-line px-4 sm:px-5', mobileFiltersOpen ? 'block' : 'hidden md:block')">
+        <div class="flex flex-col gap-2.5 py-4 sm:flex-row sm:items-start sm:gap-4">
+          <span class="w-12 shrink-0 pt-1.5 text-xs font-semibold text-ink-3">题材</span>
+          <div class="flex flex-1 flex-wrap items-center gap-1.5">
             <button
               v-for="theme in visibleThemes"
               :key="theme.value"
               type="button"
               :class="
                 cn(
-                  'rounded-md px-2.5 py-1.5 text-caption transition',
+                  'rounded-full px-3 py-1.5 text-xs transition-all duration-150',
                   currentTheme === theme.value
-                    ? 'bg-accent font-semibold text-on-accent'
-                    : 'text-ink-2 hover:bg-elevated hover:text-ink'
+                    ? 'bg-accent-soft font-semibold text-accent ring-1 ring-accent/25'
+                    : 'bg-elevated/70 text-ink-2 hover:bg-hover hover:text-ink'
                 )
               "
               @click="updateQuery('theme', theme.value)"
@@ -252,7 +308,7 @@ function resetFilters() {
             <button
               v-if="themesList.length > 20"
               type="button"
-              class="flex items-center gap-0.5 rounded-lg bg-elevated px-2 py-1.5 text-caption text-accent transition hover:bg-hover"
+              class="flex items-center gap-0.5 rounded-full bg-elevated px-2.5 py-1.5 text-xs font-medium text-accent transition hover:bg-accent-soft"
               @click="expanded = !expanded"
             >
               <span>{{ expanded ? '收起' : `更多 ${themesList.length - 20}` }}</span>
@@ -262,19 +318,19 @@ function resetFilters() {
           </div>
         </div>
 
-        <div class="flex items-start gap-3 py-2.5">
-          <span class="w-10 shrink-0 pt-1.5 text-caption font-medium text-ink-3">地区</span>
-          <div class="flex flex-1 flex-wrap items-center gap-1">
+        <div class="flex items-center gap-4 py-3.5">
+          <span class="w-12 shrink-0 text-xs font-semibold text-ink-3">地区</span>
+          <div class="flex flex-1 flex-wrap items-center gap-1.5">
             <button
               v-for="region in REGIONS"
               :key="region.value"
               type="button"
               :class="
                 cn(
-                  'rounded-md px-2.5 py-1.5 text-caption transition',
+                  'rounded-full px-3.5 py-1.5 text-xs transition-all duration-150',
                   currentRegion === region.value
-                    ? 'bg-accent font-semibold text-on-accent'
-                    : 'text-ink-2 hover:bg-elevated hover:text-ink'
+                    ? 'bg-accent-soft font-semibold text-accent ring-1 ring-accent/25'
+                    : 'bg-elevated/70 text-ink-2 hover:bg-hover hover:text-ink'
                 )
               "
               @click="updateQuery('region', region.value)"
@@ -284,19 +340,19 @@ function resetFilters() {
           </div>
         </div>
 
-        <div class="flex items-start gap-3 py-2.5">
-          <span class="w-10 shrink-0 pt-1.5 text-caption font-medium text-ink-3">状态</span>
-          <div class="flex flex-1 flex-wrap items-center gap-1">
+        <div class="flex items-center gap-4 py-3.5">
+          <span class="w-12 shrink-0 text-xs font-semibold text-ink-3">状态</span>
+          <div class="flex flex-1 flex-wrap items-center gap-1.5">
             <button
               v-for="st in STATUSES"
               :key="st.value"
               type="button"
               :class="
                 cn(
-                  'rounded-md px-2.5 py-1.5 text-caption transition',
+                  'rounded-full px-3.5 py-1.5 text-xs transition-all duration-150',
                   currentStatus === st.value
-                    ? 'bg-accent font-semibold text-on-accent'
-                    : 'text-ink-2 hover:bg-elevated hover:text-ink'
+                    ? 'bg-accent-soft font-semibold text-accent ring-1 ring-accent/25'
+                    : 'bg-elevated/70 text-ink-2 hover:bg-hover hover:text-ink'
                 )
               "
               @click="updateQuery('status', st.value)"
@@ -306,80 +362,56 @@ function resetFilters() {
           </div>
         </div>
 
-        <div class="flex items-start gap-3 py-2.5">
-          <span class="w-10 shrink-0 pt-1.5 text-caption font-medium text-ink-3">排序</span>
-          <div class="flex flex-1 flex-wrap items-center gap-1">
+        <div class="flex items-center gap-4 py-3.5">
+          <span class="w-12 shrink-0 text-xs font-semibold text-ink-3">排序</span>
+          <div class="flex flex-1 flex-wrap items-center gap-1.5">
             <button
               v-for="sort in SORTS"
               :key="sort.value"
               type="button"
               :class="
                 cn(
-                  'flex items-center gap-1 rounded-md px-2.5 py-1.5 text-caption transition',
+                  'rounded-full px-3.5 py-1.5 text-xs transition-all duration-150',
                   currentOrdering === sort.value
-                    ? 'bg-accent font-semibold text-on-accent'
-                    : 'text-ink-2 hover:bg-elevated hover:text-ink'
+                    ? 'bg-accent-soft font-semibold text-accent ring-1 ring-accent/25'
+                    : 'bg-elevated/70 text-ink-2 hover:bg-hover hover:text-ink'
                 )
               "
               @click="updateQuery('ordering', sort.value)"
             >
-              <Check v-if="currentOrdering === sort.value" class="h-3 w-3" />
               {{ sort.label }}
             </button>
           </div>
         </div>
       </div>
-    </div>
+    </section>
 
     <!-- Results -->
-    <MangaCardSkeleton v-if="loading" :count="18" />
+    <MangaCardGrid :items="comics" :loading="loading" :skeleton-count="18" />
 
-    <UiEmptyState v-else-if="error" title="加载失败" :description="error">
+    <UiEmptyState v-if="!loading && error" title="加载失败" :description="error">
       <template #icon><Compass class="h-6 w-6" /></template>
       <template #action>
-        <button
-          type="button"
-          class="rounded-xl bg-accent px-4 py-2 text-caption font-semibold text-on-accent"
-          @click="retry"
-        >
-          重新加载
-        </button>
+        <UiButton variant="primary" @click="retry">重新加载</UiButton>
       </template>
     </UiEmptyState>
 
     <UiEmptyState
-      v-else-if="comics.length === 0"
+      v-else-if="!loading && !error && comics.length === 0"
       title="没有符合条件的作品"
       description="试试减少筛选条件，或浏览全部题材"
     >
       <template #icon><Compass class="h-6 w-6" /></template>
       <template #action>
-        <button
-          type="button"
-          class="rounded-xl bg-accent px-4 py-2 text-caption font-semibold text-on-accent"
-          @click="resetFilters"
-        >
-          清除筛选
-        </button>
+        <UiButton variant="primary" @click="resetFilters">清除筛选</UiButton>
       </template>
     </UiEmptyState>
 
-    <template v-else>
-      <div
-        :class="
-          ui.viewMode === 'list'
-            ? 'grid grid-cols-1 gap-3 md:grid-cols-2'
-            : 'grid grid-cols-2 gap-3 sm:grid-cols-3 sm:gap-4 md:grid-cols-4 lg:grid-cols-6'
-        "
-      >
-        <MangaCard
-          v-for="(comic, idx) in comics"
-          :key="comic.path_word"
-          :comic="comic"
-          :eager="idx < 6"
-        />
-      </div>
-      <PaginationBar :current-page="currentPage" :total-pages="totalPages" @change="changePage" />
-    </template>
+    <PaginationBar
+      v-if="!loading && !error && comics.length > 0"
+      :current-page="currentPage"
+      :total-pages="totalPages"
+      @change="changePage"
+    />
   </div>
 </template>

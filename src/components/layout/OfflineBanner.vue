@@ -9,9 +9,13 @@ const { isOnline } = useOnlineStatus();
   <div
     v-if="!isOnline"
     role="status"
-    class="sticky top-0 z-[90] flex items-center justify-center gap-2 border-b border-hot/30 bg-hot/15 px-4 py-1.5 text-caption font-medium text-hot backdrop-blur-md"
+    class="pointer-events-none fixed inset-x-0 top-[5.5rem] z-30 flex justify-center px-4"
   >
-    <WifiOff class="h-3.5 w-3.5" />
-    <span>当前网络已断开，部分在线内容暂不可刷新</span>
+    <div
+      class="glass-pill pointer-events-auto flex items-center gap-2 border-hot/35 bg-hot/15 px-3.5 py-1.5 text-xs font-medium text-hot"
+    >
+      <WifiOff class="h-3.5 w-3.5" />
+      <span>当前网络已断开，部分在线内容暂不可刷新</span>
+    </div>
   </div>
 </template>

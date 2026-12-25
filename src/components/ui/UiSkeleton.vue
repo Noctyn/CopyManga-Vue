@@ -1,14 +1,16 @@
 <script setup lang="ts">
 import { cn } from '@/lib/utils';
 
-defineProps<{
-  className?: string;
-}>();
+withDefaults(
+  defineProps<{
+    className?: string;
+  }>(),
+  {
+    className: ''
+  }
+);
 </script>
 
 <template>
-  <div
-    :class="cn('animate-pulse rounded-lg bg-elevated', className)"
-    aria-hidden="true"
-  />
+  <div :class="cn('skeleton', className)" aria-hidden="true" />
 </template>

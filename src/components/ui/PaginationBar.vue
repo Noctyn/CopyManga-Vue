@@ -37,13 +37,13 @@ const pages = computed(() => {
   <nav
     v-if="totalPages > 1"
     aria-label="分页导航"
-    class="flex flex-wrap items-center justify-center gap-1.5 pt-4"
+    class="flex flex-wrap items-center justify-center gap-1.5 pt-8"
   >
     <button
       type="button"
       :disabled="currentPage <= 1"
       aria-label="上一页"
-      class="flex h-9 w-9 items-center justify-center rounded-lg border border-line bg-surface text-ink-2 transition hover:border-line-strong hover:text-ink disabled:pointer-events-none disabled:opacity-40"
+      class="flex h-9 w-9 items-center justify-center rounded-full text-ink-2 transition hover:bg-elevated hover:text-ink disabled:pointer-events-none disabled:opacity-35"
       @click="emit('change', currentPage - 1)"
     >
       <ChevronLeft class="h-4 w-4" />
@@ -52,7 +52,7 @@ const pages = computed(() => {
     <template v-for="(item, idx) in pages" :key="`${item}-${idx}`">
       <span
         v-if="item === '...'"
-        class="px-2 text-caption text-ink-3 select-none"
+        class="px-1 text-xs text-ink-3 select-none"
       >
         …
       </span>
@@ -62,10 +62,10 @@ const pages = computed(() => {
         :aria-current="item === currentPage ? 'page' : undefined"
         :class="
           cn(
-            'flex h-9 min-w-9 items-center justify-center rounded-lg px-2.5 text-caption font-medium tabular-nums transition',
+            'flex h-9 min-w-9 items-center justify-center rounded-full px-3 text-xs font-medium tabular-nums transition-all duration-200',
             item === currentPage
-              ? 'bg-accent font-semibold text-on-accent'
-              : 'border border-line bg-surface text-ink-2 hover:border-line-strong hover:text-ink'
+              ? 'bg-accent font-semibold text-on-accent shadow-glow-sm'
+              : 'text-ink-2 hover:bg-elevated hover:text-ink'
           )
         "
         @click="emit('change', item)"
@@ -78,7 +78,7 @@ const pages = computed(() => {
       type="button"
       :disabled="currentPage >= totalPages"
       aria-label="下一页"
-      class="flex h-9 w-9 items-center justify-center rounded-lg border border-line bg-surface text-ink-2 transition hover:border-line-strong hover:text-ink disabled:pointer-events-none disabled:opacity-40"
+      class="flex h-9 w-9 items-center justify-center rounded-full text-ink-2 transition hover:bg-elevated hover:text-ink disabled:pointer-events-none disabled:opacity-35"
       @click="emit('change', currentPage + 1)"
     >
       <ChevronRight class="h-4 w-4" />

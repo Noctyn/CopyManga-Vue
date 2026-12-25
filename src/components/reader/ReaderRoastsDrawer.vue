@@ -5,8 +5,7 @@ import {
   X,
   RefreshCw,
   ExternalLink,
-  MessageCircle,
-  Clock
+  MessageCircle
 } from 'lucide-vue-next';
 import { fetchChapterRoasts } from '@/services/api';
 import type { RoastItem } from '@/services/types';
@@ -77,26 +76,24 @@ async function loadMore() {
     :inert="!open"
     :class="
       cn(
-        'roasts-drawer fixed inset-y-0 right-0 z-50 flex w-72 flex-col border-l border-media-ink/10 bg-reader-surface text-media-ink shadow-panel transition-transform duration-300 ease-out sm:w-80',
-        open ? 'translate-x-0' : 'pointer-events-none translate-x-full'
+        'roasts-drawer fixed bottom-3 right-3 top-3 z-50 flex w-[min(21rem,calc(100vw-1.5rem))] flex-col overflow-hidden rounded-[28px] border border-media-ink/12 bg-reader-surface/96 text-media-ink shadow-panel backdrop-blur-xl transition-all duration-300 ease-out sm:w-80',
+        open ? 'translate-x-0 opacity-100' : 'pointer-events-none translate-x-[calc(100%+1rem)] opacity-0'
       )
     "
     @mouseenter="emit('mouseenter')"
     @mouseleave="emit('mouseleave')"
     @wheel.stop
   >
-    <div class="flex items-center justify-between gap-2 border-b border-media-ink/10 p-3.5">
+    <div class="flex items-center justify-between gap-2 border-b border-media-ink/10 px-4 py-3.5">
       <div class="min-w-0">
-        <h2 class="flex items-center gap-1.5 truncate text-caption font-semibold text-media-ink">
-          <MessageSquareQuote class="h-3.5 w-3.5 shrink-0 text-accent" />
+        <h2 class="flex items-center gap-2 text-sm font-bold text-media-ink">
+          <MessageSquareQuote class="h-4 w-4 shrink-0 text-accent" />
           <span>章节吐槽</span>
-          <span
-            class="rounded bg-media-ink/10 px-1 py-0.5 text-micro font-medium tabular-nums text-media-ink/70"
-          >
+          <span class="rounded-full bg-accent-soft px-2 py-0.5 text-[10px] font-bold tabular-nums text-accent">
             {{ total }}
           </span>
         </h2>
-        <p class="mt-0.5 truncate text-micro text-media-ink/55">
+        <p class="mt-1 truncate text-[11px] text-media-ink/50">
           {{ comicName ? `${comicName} · ` : '' }}{{ chapterName }}
         </p>
       </div>
@@ -106,7 +103,7 @@ async function loadMore() {
           type="button"
           :disabled="loading"
           aria-label="刷新吐槽"
-          class="rounded-md p-1.5 text-media-ink/60 transition hover:bg-media-ink/10 hover:text-media-ink"
+          class="flex h-8 w-8 items-center justify-center rounded-full text-media-ink/65 transition hover:bg-media-ink/10 hover:text-media-ink disabled:opacity-40"
           @click="load"
         >
           <RefreshCw :class="cn('h-3.5 w-3.5', loading && 'animate-spin')" />
@@ -114,14 +111,14 @@ async function loadMore() {
         <RouterLink
           :to="`/comic/${pathWord}/chapter/${chapterUuid}/roasts`"
           aria-label="打开独立吐槽页"
-          class="rounded-md p-1.5 text-media-ink/60 transition hover:bg-media-ink/10 hover:text-accent"
+          class="flex h-8 w-8 items-center justify-center rounded-full text-media-ink/65 transition hover:bg-media-ink/10 hover:text-accent"
         >
           <ExternalLink class="h-3.5 w-3.5" />
         </RouterLink>
         <button
           type="button"
           aria-label="关闭"
-          class="rounded-md p-1.5 text-media-ink/60 transition hover:bg-media-ink/10 hover:text-media-ink"
+          class="flex h-8 w-8 items-center justify-center rounded-full text-media-ink/65 transition hover:bg-media-ink/10 hover:text-media-ink"
           @click="emit('close')"
         >
           <X class="h-3.5 w-3.5" />
@@ -129,13 +126,9 @@ async function loadMore() {
       </div>
     </div>
 
-    <div class="flex-1 space-y-2 overflow-y-auto p-3.5 custom-scroll">
+    <div class="custom-scroll flex-1 space-y-3 overflow-y-auto p-4">
       <template v-if="loading">
-        <div
-          v-for="i in 6"
-          :key="i"
-          class="flex gap-2.5 rounded-xl border border-media-ink/10 bg-media-ink/5 p-2.5"
-        >
+        <div v-for="i in 5" :key="i" class="flex gap-2.5 rounded-2xl bg-media-ink/[0.04] p-3">
           <UiSkeleton class-name="h-7 w-7 shrink-0 rounded-full" />
           <div class="flex-1 space-y-1.5">
             <UiSkeleton class-name="h-2.5 w-20 rounded" />
@@ -144,11 +137,11 @@ async function loadMore() {
         </div>
       </template>
 
-      <div v-else-if="error" class="flex flex-col items-center gap-2 py-16 text-center">
-        <p class="text-caption text-danger">{{ error }}</p>
+      <div v-else-if="error" class="flex flex-col items-center gap-3 py-16 text-center">
+        <p class="text-xs text-danger">{{ error }}</p>
         <button
           type="button"
-          class="rounded-lg bg-media-ink/10 px-3 py-1.5 text-micro text-media-ink/80"
+          class="rounded-full bg-media-ink/10 px-3.5 py-1.5 text-xs text-media-ink/80"
           @click="load"
         >
           重试
@@ -157,44 +150,39 @@ async function loadMore() {
 
       <div
         v-else-if="roasts.length === 0"
-        class="flex flex-col items-center gap-2 py-24 text-center text-media-ink/55"
+        class="flex flex-col items-center gap-2 py-24 text-center text-media-ink/50"
       >
         <MessageCircle class="h-8 w-8 opacity-40" />
-        <p class="text-caption">本话还没有吐槽</p>
+        <p class="text-xs">本话还没有吐槽</p>
       </div>
 
       <template v-else>
-        <div
+        <article
           v-for="roast in roasts"
           :key="roast.id"
-          class="flex items-start gap-2.5 rounded-xl border border-media-ink/10 bg-media-ink/[0.04] p-2.5"
+          class="rounded-2xl border border-media-ink/[0.07] bg-media-ink/[0.03] p-3"
         >
-          <UiAvatar
-            :src="roast.user_avatar"
-            :name="roast.user_name"
-            class-name="mt-0.5 h-7 w-7"
-          />
-          <div class="min-w-0 flex-1 space-y-1">
-            <div class="flex items-center justify-between gap-2">
-              <span class="truncate text-caption font-medium text-media-ink/85">
-                {{ roast.user_name }}
-              </span>
-              <span class="flex shrink-0 items-center gap-0.5 text-micro text-media-ink/50">
-                <Clock class="h-2.5 w-2.5" />
-                {{ roast.create_at }}
-              </span>
+          <div class="flex items-center gap-2.5">
+            <UiAvatar
+              :src="roast.user_avatar"
+              :name="roast.user_name"
+              class-name="h-7 w-7 shrink-0"
+            />
+            <div class="min-w-0 flex-1">
+              <p class="truncate text-xs font-semibold text-media-ink/90">{{ roast.user_name }}</p>
+              <p class="truncate text-[10px] tabular-nums text-media-ink/45">{{ roast.create_at }}</p>
             </div>
-            <p class="whitespace-pre-wrap break-words text-caption leading-relaxed text-media-ink/75">
-              {{ roast.comment }}
-            </p>
           </div>
-        </div>
+          <p class="mt-2 whitespace-pre-wrap break-words text-[13px] leading-relaxed text-media-ink/85">
+            {{ roast.comment }}
+          </p>
+        </article>
 
         <button
           v-if="roasts.length < total"
           type="button"
           :disabled="loadingMore"
-          class="w-full rounded-lg border border-media-ink/15 py-2 text-micro text-media-ink/70 transition hover:border-media-ink/30 hover:text-media-ink disabled:opacity-50"
+          class="w-full rounded-full border border-media-ink/15 py-2 text-xs font-medium text-media-ink/80 transition hover:border-accent/40 hover:text-accent disabled:opacity-50"
           @click="loadMore"
         >
           {{ loadingMore ? '加载中…' : `加载更多（${roasts.length}/${total}）` }}
@@ -204,7 +192,7 @@ async function loadMore() {
 
     <div class="shrink-0 border-t border-media-ink/10 p-3">
       <p
-        class="rounded-lg border border-dashed border-media-ink/15 px-2.5 py-2 text-center text-micro leading-relaxed text-media-ink/55"
+        class="rounded-2xl bg-media-ink/[0.04] px-3 py-2 text-center text-[11px] leading-relaxed text-media-ink/55"
       >
         官方暂未开放吐槽发布接口，当前仅支持浏览
       </p>

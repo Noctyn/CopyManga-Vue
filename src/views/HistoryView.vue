@@ -3,8 +3,6 @@ import { computed, ref, watch } from 'vue';
 import { useRoute } from 'vue-router';
 import {
   History,
-  Cloud,
-  HardDrive,
   Trash2,
   BookOpen,
   Compass,
@@ -12,7 +10,8 @@ import {
   RefreshCw,
   User,
   LogIn,
-  Search
+  Search,
+  Cloud
 } from 'lucide-vue-next';
 import { useHistoryStore } from '@/stores/history';
 import { useAuthStore } from '@/stores/auth';
@@ -25,6 +24,9 @@ import { toast } from '@/composables/useToast';
 import SmartImage from '@/components/ui/SmartImage.vue';
 import UiSkeleton from '@/components/ui/UiSkeleton.vue';
 import UiEmptyState from '@/components/ui/UiEmptyState.vue';
+import UiButton from '@/components/ui/UiButton.vue';
+import PageHeader from '@/components/ui/PageHeader.vue';
+import SegmentedControl from '@/components/ui/SegmentedControl.vue';
 import { cn, formatRelativeTime } from '@/lib/utils';
 
 usePageTitle('阅读历史');
@@ -48,6 +50,11 @@ const now = Date.now();
 const targetAttr = computed(() => (ui.openInNewTab ? '_blank' : undefined));
 const relAttr = computed(() => (ui.openInNewTab ? 'noopener noreferrer' : undefined));
 
+const tabOptions = computed(() => [
+  { label: `云端记录 (${cloudItems.value.length})`, value: 'cloud' },
+  { label: `本地断点 (${historyStore.recentList.length})`, value: 'local' }
+]);
+
 const filteredCloud = computed(() => {
   const q = keyword.value.trim().toLowerCase();
   if (!q) return cloudItems.value;
@@ -68,6 +75,14 @@ const filteredLocal = computed(() => {
   }
   return base;
 });
+
+function setTab(value: string) {
+  if (value === 'cloud' || value === 'local') tab.value = value;
+}
+
+function localPercent(item: { pageIndex: number; totalPages: number }): number {
+  return Math.min(100, Math.round(((item.pageIndex + 1) / Math.max(1, item.totalPages)) * 100));
+}
 
 async function loadCloud() {
   cloudLoading.value = true;
@@ -129,130 +144,80 @@ async function clearLocal() {
 </script>
 
 <template>
-  <div class="space-y-6">
-    <div class="panel overflow-hidden">
-      <div
-        class="flex flex-col gap-4 p-5 sm:flex-row sm:items-center sm:justify-between"
-      >
-        <div>
-          <h1 class="flex items-center gap-2 text-title font-bold tracking-tight text-ink">
-            <History class="h-5 w-5 text-accent" />
-            <span>阅读历史</span>
-            <span
-              v-if="auth.user"
-              class="max-w-32 truncate rounded bg-accent-soft px-1.5 py-0.5 text-micro font-medium text-accent"
-            >
-              {{ auth.user.nickname || auth.user.username }}
-            </span>
-          </h1>
-          <p class="mt-1 text-caption text-ink-3">云端同步记录与本地精确页码断点</p>
-        </div>
-
-        <div class="flex items-center gap-2.5">
-          <template v-if="tab === 'cloud' && auth.isAuthenticated">
-            <button
-              type="button"
-              :disabled="cloudLoading"
-              class="flex h-8.5 items-center gap-1.5 rounded-lg border border-line bg-elevated px-3 text-caption text-ink-2 transition hover:border-line-strong hover:text-ink disabled:opacity-40"
-              @click="loadCloud"
-            >
-              <RefreshCw :class="cn('h-3 w-3', cloudLoading && 'animate-spin')" />
-              刷新
-            </button>
-            <button
-              v-if="cloudItems.length > 0"
-              type="button"
-              class="flex h-8.5 items-center gap-1.5 rounded-lg border border-danger/30 px-3 text-caption text-danger transition hover:bg-danger/10"
-              @click="clearCloud"
-            >
-              <Trash2 class="h-3 w-3" />
-              清空
-            </button>
-          </template>
+  <div class="space-y-7">
+    <PageHeader
+      title="阅读历史"
+      eyebrow="Reading history"
+      description="云端同步记录与本地精确页码断点"
+    >
+      <template #icon><History class="h-5 w-5" /></template>
+      <template #actions>
+        <template v-if="tab === 'cloud' && auth.isAuthenticated">
+          <UiButton variant="soft" size="sm" :loading="cloudLoading" @click="loadCloud">
+            <RefreshCw v-if="!cloudLoading" class="h-3.5 w-3.5" />
+            刷新
+          </UiButton>
           <button
-            v-if="tab === 'local' && historyStore.recentList.length > 0"
+            v-if="cloudItems.length > 0"
             type="button"
-            class="flex h-8.5 items-center gap-1.5 rounded-lg border border-danger/30 px-3 text-caption text-danger transition hover:bg-danger/10"
-            @click="clearLocal"
+            class="inline-flex h-8 items-center gap-1.5 rounded-full border border-danger/25 bg-danger/8 px-3.5 text-xs font-medium text-danger transition hover:bg-danger/15"
+            @click="clearCloud"
           >
-            <Trash2 class="h-3 w-3" />
-            清空本地
+            <Trash2 class="h-3.5 w-3.5" />
+            清空云端
           </button>
+        </template>
+        <button
+          v-if="tab === 'local' && historyStore.recentList.length > 0"
+          type="button"
+          class="inline-flex h-8 items-center gap-1.5 rounded-full border border-danger/25 bg-danger/8 px-3.5 text-xs font-medium text-danger transition hover:bg-danger/15"
+          @click="clearLocal"
+        >
+          <Trash2 class="h-3.5 w-3.5" />
+          清空本地
+        </button>
+      </template>
+    </PageHeader>
+
+    <!-- Controls bar -->
+    <div class="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
+      <SegmentedControl
+        :model-value="tab"
+        :options="tabOptions"
+        aria-label="历史来源"
+        @update:model-value="setTab"
+      />
+
+      <div class="flex flex-wrap items-center gap-2.5">
+        <div class="relative w-full sm:w-56">
+          <Search
+            class="pointer-events-none absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-ink-3"
+          />
+          <input
+            v-model="keyword"
+            placeholder="搜索书名或作者"
+            aria-label="搜索历史记录"
+            class="input-base h-9 rounded-full pl-8.5 text-xs"
+          />
         </div>
-      </div>
-
-      <div class="flex flex-wrap items-center gap-2 border-t border-line px-4 py-2.5">
-        <button
-          type="button"
-          :class="
-            cn(
-              'flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-caption font-medium transition',
-              tab === 'cloud'
-                ? 'bg-accent-soft text-accent'
-                : 'text-ink-3 hover:bg-elevated hover:text-ink-2'
-            )
-          "
-          @click="tab = 'cloud'"
-        >
-          <Cloud class="h-3.5 w-3.5" />
-          云端记录
-          <span class="tabular-nums opacity-75">{{ cloudItems.length }}</span>
-        </button>
-
-        <button
-          type="button"
-          :class="
-            cn(
-              'flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-caption font-medium transition',
-              tab === 'local'
-                ? 'bg-accent-soft text-accent'
-                : 'text-ink-3 hover:bg-elevated hover:text-ink-2'
-            )
-          "
-          @click="tab = 'local'"
-        >
-          <HardDrive class="h-3.5 w-3.5" />
-          本地断点
-          <span class="tabular-nums opacity-75">{{ historyStore.recentList.length }}</span>
-        </button>
-
-        <div class="ml-auto flex items-center gap-2">
-          <div class="relative w-40 sm:w-52">
-            <Search
-              class="pointer-events-none absolute left-2.5 top-1/2 h-3 w-3 -translate-y-1/2 text-ink-3"
-            />
-            <input
-              v-model="keyword"
-              placeholder="搜索书名"
-              aria-label="搜索历史记录"
-              class="h-8 w-full rounded-lg border border-line bg-elevated pl-7.5 pr-2 text-caption text-ink transition placeholder:text-ink-3 focus:border-accent/60"
-            />
-          </div>
-
-          <div
-            v-if="tab === 'local'"
-            class="flex rounded-lg border border-line bg-elevated p-0.5 text-micro"
+        <div v-if="tab === 'local'" class="flex rounded-full bg-elevated p-1 text-xs">
+          <button
+            v-for="opt in [
+              { id: 'recent' as const, label: '最近' },
+              { id: 'name' as const, label: '名称' }
+            ]"
+            :key="opt.id"
+            type="button"
+            :class="
+              cn(
+                'rounded-full px-3 py-1 font-medium transition',
+                localSort === opt.id ? 'bg-surface text-accent shadow-xs' : 'text-ink-3 hover:text-ink'
+              )
+            "
+            @click="localSort = opt.id"
           >
-            <button
-              v-for="opt in [
-                { id: 'recent' as const, label: '最近' },
-                { id: 'name' as const, label: '名称' }
-              ]"
-              :key="opt.id"
-              type="button"
-              :class="
-                cn(
-                  'rounded-md px-2 py-1 transition',
-                  localSort === opt.id
-                    ? 'bg-surface font-medium text-accent'
-                    : 'text-ink-3 hover:text-ink-2'
-                )
-              "
-              @click="localSort = opt.id"
-            >
-              {{ opt.label }}
-            </button>
-          </div>
+            {{ opt.label }}
+          </button>
         </div>
       </div>
     </div>
@@ -266,26 +231,17 @@ async function clearLocal() {
       >
         <template #icon><LogIn class="h-6 w-6" /></template>
         <template #action>
-          <button
-            type="button"
-            class="rounded-xl bg-accent px-4 py-2 text-caption font-semibold text-on-accent"
-            @click="ui.loginModalOpen = true"
-          >
-            立即登录
-          </button>
+          <UiButton variant="primary" @click="ui.loginModalOpen = true">立即登录</UiButton>
         </template>
       </UiEmptyState>
 
-      <div v-else-if="cloudLoading" class="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
-        <div
-          v-for="i in 6"
-          :key="i"
-          class="flex items-center gap-3 rounded-xl border border-line bg-surface p-3"
-        >
-          <UiSkeleton class-name="aspect-[3/4] w-20 shrink-0 rounded-lg" />
-          <div class="flex-1 space-y-2">
+      <div v-else-if="cloudLoading" class="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
+        <div v-for="i in 6" :key="i" class="glass-panel flex items-center gap-4 p-4">
+          <UiSkeleton class-name="aspect-[3/4] w-20 shrink-0 rounded-xl" />
+          <div class="flex-1 space-y-2.5">
             <UiSkeleton class-name="h-4 w-3/5 rounded" />
-            <UiSkeleton class-name="h-3 w-1/3 rounded" />
+            <UiSkeleton class-name="h-3 w-1/2 rounded" />
+            <UiSkeleton class-name="h-3 w-4/5 rounded" />
           </div>
         </div>
       </div>
@@ -293,13 +249,7 @@ async function clearLocal() {
       <UiEmptyState v-else-if="cloudError" title="云端历史加载失败" :description="cloudError">
         <template #icon><Cloud class="h-6 w-6" /></template>
         <template #action>
-          <button
-            type="button"
-            class="rounded-xl bg-accent px-4 py-2 text-caption font-semibold text-on-accent"
-            @click="loadCloud"
-          >
-            重试
-          </button>
+          <UiButton variant="primary" @click="loadCloud">重试</UiButton>
         </template>
       </UiEmptyState>
 
@@ -317,60 +267,56 @@ async function clearLocal() {
           <RouterLink
             v-if="cloudItems.length === 0"
             to="/comics"
-            class="flex items-center gap-2 rounded-xl bg-accent px-4 py-2 text-caption font-semibold text-on-accent"
+            class="inline-flex items-center gap-2 rounded-full bg-accent px-5 py-2.5 text-xs font-semibold text-on-accent transition hover:bg-accent-hi"
           >
             <Compass class="h-3.5 w-3.5" />
             浏览发现
           </RouterLink>
-          <button
-            v-else
-            type="button"
-            class="rounded-xl bg-accent px-4 py-2 text-caption font-semibold text-on-accent"
-            @click="keyword = ''"
-          >
-            清空搜索
-          </button>
+          <UiButton v-else variant="primary" @click="keyword = ''">清空搜索</UiButton>
         </template>
       </UiEmptyState>
 
-      <div v-else class="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
+      <div v-else class="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
         <div
           v-for="item in filteredCloud"
           :key="item.id"
-          class="group flex items-center gap-3 rounded-xl border border-line bg-surface p-3 transition-colors hover:border-accent/55"
+          class="glass-panel group flex items-center gap-4 p-4 transition hover:border-accent/35"
         >
           <RouterLink
             :to="`/comic/${item.comic.path_word}/chapter/${item.last_chapter_id}`"
             :target="targetAttr"
             :rel="relAttr"
             :aria-label="`继续阅读 ${item.comic.name}`"
-            class="shrink-0 overflow-hidden rounded-lg"
+            class="shrink-0 overflow-hidden rounded-xl"
           >
             <SmartImage
               :src="item.comic.cover"
               :alt="item.comic.name"
-              wrapper-class="aspect-[3/4] w-20 rounded-lg"
+              wrapper-class="aspect-[3/4] w-20 rounded-xl"
               img-class="transition-transform duration-500 group-hover:scale-105"
             />
           </RouterLink>
 
           <div class="min-w-0 flex-1">
+            <span class="inline-block rounded-full bg-elevated px-2 py-0.5 text-[10px] text-ink-3">
+              云端记录
+            </span>
             <RouterLink
               :to="`/comic/${item.comic.path_word}/chapter/${item.last_chapter_id}`"
               :target="targetAttr"
               :rel="relAttr"
-              class="block truncate text-small font-semibold text-ink transition-colors group-hover:text-accent"
+              class="mt-1.5 block truncate text-sm font-bold text-ink transition group-hover:text-accent"
             >
               {{ item.comic.name }}
             </RouterLink>
             <p
               v-if="item.comic.author?.length > 0"
-              class="mt-1 flex items-center gap-1 truncate text-caption text-ink-3"
+              class="mt-1 flex items-center gap-1 truncate text-xs text-ink-3"
             >
               <User class="h-3 w-3 shrink-0" />
               {{ item.comic.author.map((a) => a.name).join(' / ') }}
             </p>
-            <p class="mt-1.5 line-clamp-2 text-caption leading-snug text-accent">
+            <p class="mt-1.5 line-clamp-1 text-xs font-medium text-accent">
               看到 {{ item.last_chapter_name || '最新章节' }}
             </p>
           </div>
@@ -380,9 +326,9 @@ async function clearLocal() {
             :target="targetAttr"
             :rel="relAttr"
             aria-label="继续阅读"
-            class="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-line bg-elevated text-ink-3 transition group-hover:border-accent group-hover:bg-accent group-hover:text-on-accent"
+            class="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-elevated text-ink-3 transition group-hover:bg-accent group-hover:text-on-accent"
           >
-            <ArrowRight class="h-3.5 w-3.5" />
+            <ArrowRight class="h-4 w-4" />
           </RouterLink>
         </div>
       </div>
@@ -407,65 +353,58 @@ async function clearLocal() {
           <RouterLink
             v-if="historyStore.recentList.length === 0"
             to="/comics"
-            class="flex items-center gap-2 rounded-xl bg-accent px-4 py-2 text-caption font-semibold text-on-accent"
+            class="inline-flex items-center gap-2 rounded-full bg-accent px-5 py-2.5 text-xs font-semibold text-on-accent transition hover:bg-accent-hi"
           >
             <Compass class="h-3.5 w-3.5" />
             去阅读
           </RouterLink>
-          <button
-            v-else
-            type="button"
-            class="rounded-xl bg-accent px-4 py-2 text-caption font-semibold text-on-accent"
-            @click="keyword = ''"
-          >
-            清空搜索
-          </button>
+          <UiButton v-else variant="primary" @click="keyword = ''">清空搜索</UiButton>
         </template>
       </UiEmptyState>
 
-      <div v-else class="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
+      <div v-else class="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
         <div
           v-for="item in filteredLocal"
           :key="item.path_word"
-          class="group flex items-center gap-3 rounded-xl border border-line bg-surface p-3 transition-colors hover:border-accent/55"
+          class="glass-panel group flex items-center gap-4 p-4 transition hover:border-accent/35"
         >
           <RouterLink
             :to="`/comic/${item.path_word}/chapter/${item.chapterId}`"
             :target="targetAttr"
             :rel="relAttr"
             :aria-label="`继续阅读 ${item.comicName}`"
-            class="shrink-0 overflow-hidden rounded-lg"
+            class="shrink-0 overflow-hidden rounded-xl"
           >
             <SmartImage
               :src="item.cover"
               :alt="item.comicName"
-              wrapper-class="aspect-[3/4] w-20 rounded-lg"
+              wrapper-class="aspect-[3/4] w-20 rounded-xl"
               img-class="transition-transform duration-500 group-hover:scale-105"
             />
           </RouterLink>
 
           <div class="min-w-0 flex-1">
-            <div class="flex items-center justify-between gap-1">
+            <div class="flex items-start justify-between gap-1.5">
               <RouterLink
                 :to="`/comic/${item.path_word}/chapter/${item.chapterId}`"
                 :target="targetAttr"
                 :rel="relAttr"
-                class="truncate text-small font-semibold text-ink transition-colors group-hover:text-accent"
+                class="line-clamp-1 text-sm font-bold text-ink transition group-hover:text-accent"
               >
                 {{ item.comicName }}
               </RouterLink>
               <button
                 type="button"
                 aria-label="删除记录"
-                class="shrink-0 rounded-md p-1 text-ink-3 transition hover:bg-danger/10 hover:text-danger"
+                class="shrink-0 rounded-full p-1.5 text-ink-3 transition hover:bg-danger/10 hover:text-danger"
                 @click="historyStore.removeEntry(item.path_word)"
               >
                 <Trash2 class="h-3.5 w-3.5" />
               </button>
             </div>
 
-            <p class="mt-1 truncate text-caption text-accent">{{ item.chapterName }}</p>
-            <p class="mt-0.5 text-micro tabular-nums text-ink-3">
+            <p class="mt-1 truncate text-xs font-medium text-accent">{{ item.chapterName }}</p>
+            <p class="mt-0.5 text-[11px] tabular-nums text-ink-3">
               第 {{ item.pageIndex + 1 }} / {{ item.totalPages }} 页
             </p>
 
@@ -474,44 +413,29 @@ async function clearLocal() {
                 :class="
                   cn(
                     'h-full rounded-full transition-[width] duration-500',
-                    item.pageIndex + 1 >= item.totalPages ? 'bg-complete' : 'bg-accent'
+                    item.pageIndex + 1 >= item.totalPages
+                      ? 'bg-complete'
+                      : 'bg-gradient-to-r from-accent to-signal'
                   )
                 "
-                :style="{
-                  width: `${Math.min(100, Math.round(((item.pageIndex + 1) / Math.max(1, item.totalPages)) * 100))}%`
-                }"
+                :style="{ width: `${localPercent(item)}%` }"
               />
             </div>
 
-            <div class="mt-1.5 flex items-center justify-between text-micro">
+            <div class="mt-1.5 flex items-center justify-between text-[11px]">
               <span class="text-ink-3">{{ formatRelativeTime(item.updatedAt, now) }}</span>
               <span
                 :class="
                   cn(
-                    'font-medium tabular-nums',
+                    'font-semibold tabular-nums',
                     item.pageIndex + 1 >= item.totalPages ? 'text-complete' : 'text-accent'
                   )
                 "
               >
-                {{
-                  Math.min(
-                    100,
-                    Math.round(((item.pageIndex + 1) / Math.max(1, item.totalPages)) * 100)
-                  )
-                }}%
+                {{ localPercent(item) }}%
               </span>
             </div>
           </div>
-
-          <RouterLink
-            :to="`/comic/${item.path_word}/chapter/${item.chapterId}`"
-            :target="targetAttr"
-            :rel="relAttr"
-            aria-label="继续阅读"
-            class="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-line bg-elevated text-ink-3 transition group-hover:border-accent group-hover:bg-accent group-hover:text-on-accent"
-          >
-            <ArrowRight class="h-3.5 w-3.5" />
-          </RouterLink>
         </div>
       </div>
     </template>

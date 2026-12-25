@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { onMounted, ref, watch } from 'vue';
+import { computed, onMounted, ref, watch } from 'vue';
 import {
   MessageSquare,
   Flame,
@@ -19,6 +19,8 @@ import { useUiStore } from '@/stores/ui';
 import UiAvatar from '@/components/ui/UiAvatar.vue';
 import UiSkeleton from '@/components/ui/UiSkeleton.vue';
 import UiEmptyState from '@/components/ui/UiEmptyState.vue';
+import UiButton from '@/components/ui/UiButton.vue';
+import SegmentedControl from '@/components/ui/SegmentedControl.vue';
 import { cn } from '@/lib/utils';
 
 const props = defineProps<{
@@ -43,6 +45,11 @@ const submitting = ref(false);
 const notice = ref<{ type: 'success' | 'error'; text: string } | null>(null);
 const liked = ref<Record<number, boolean>>({});
 const inputRef = ref<HTMLTextAreaElement | null>(null);
+
+const orderingOptions = computed(() => [
+  { label: '最新', value: '-datetime_created', icon: Clock },
+  { label: '最热', value: '-count', icon: Flame }
+]);
 
 async function load(order = ordering.value, initial = true) {
   if (!props.comicId) return;
@@ -97,6 +104,10 @@ function replyTo(item: CommentItem) {
   inputRef.value?.scrollIntoView({ behavior: 'smooth', block: 'center' });
 }
 
+function setOrdering(value: string) {
+  ordering.value = value === '-count' ? '-count' : '-datetime_created';
+}
+
 async function submit() {
   const value = text.value.trim();
   if (!value || submitting.value) return;
@@ -143,62 +154,30 @@ async function submit() {
 </script>
 
 <template>
-  <section class="panel overflow-hidden">
-    <div
-      class="flex flex-col gap-3 border-b border-line p-5 sm:flex-row sm:items-center sm:justify-between"
-    >
-      <div>
-        <h2 class="flex items-center gap-2 text-body font-semibold text-ink">
-          <MessageSquare class="h-4 w-4 text-accent" />
-          <span>漫友讨论</span>
-          <span
-            class="rounded bg-elevated px-1.5 py-0.5 text-micro font-medium tabular-nums text-ink-3"
-          >
-            {{ total.toLocaleString() }}
-          </span>
-        </h2>
-        <p class="mt-1 text-caption text-ink-3">聊聊《{{ comicName || '本漫画' }}》的剧情与感想</p>
+  <section class="space-y-6" aria-label="漫友讨论">
+    <!-- Section head -->
+    <div class="flex flex-wrap items-center justify-between gap-3">
+      <div class="flex items-center gap-2.5">
+        <MessageSquare class="h-4.5 w-4.5 text-accent" />
+        <h2 class="text-base font-bold text-ink">漫友讨论</h2>
+        <span class="rounded-full bg-elevated px-2.5 py-0.5 text-xs font-semibold tabular-nums text-ink-3">
+          {{ total.toLocaleString() }}
+        </span>
       </div>
 
       <div class="flex items-center gap-2">
-        <div class="flex rounded-lg border border-line bg-elevated p-0.5">
-          <button
-            type="button"
-            :class="
-              cn(
-                'flex items-center gap-1 rounded-md px-2.5 py-1.5 text-caption transition',
-                ordering === '-datetime_created'
-                  ? 'bg-surface font-medium text-accent'
-                  : 'text-ink-3 hover:text-ink-2'
-              )
-            "
-            @click="ordering = '-datetime_created'"
-          >
-            <Clock class="h-3 w-3" />
-            最新
-          </button>
-          <button
-            type="button"
-            :class="
-              cn(
-                'flex items-center gap-1 rounded-md px-2.5 py-1.5 text-caption transition',
-                ordering === '-count'
-                  ? 'bg-surface font-medium text-accent'
-                  : 'text-ink-3 hover:text-ink-2'
-              )
-            "
-            @click="ordering = '-count'"
-          >
-            <Flame class="h-3 w-3" />
-            最热
-          </button>
-        </div>
-
+        <SegmentedControl
+          :model-value="ordering"
+          :options="orderingOptions"
+          size="sm"
+          aria-label="评论排序"
+          @update:model-value="setOrdering"
+        />
         <button
           type="button"
           :disabled="loading"
           aria-label="刷新评论"
-          class="flex h-8 w-8 items-center justify-center rounded-lg border border-line bg-surface text-ink-3 transition hover:text-ink disabled:opacity-40 touch-44"
+          class="flex h-9 w-9 items-center justify-center rounded-full border border-line bg-surface text-ink-3 transition hover:text-accent disabled:opacity-40"
           @click="load(ordering, false)"
         >
           <RefreshCw :class="cn('h-3.5 w-3.5', loading && 'animate-spin')" />
@@ -206,198 +185,190 @@ async function submit() {
       </div>
     </div>
 
-    <div class="p-5">
-      <!-- Composer -->
-      <div class="rounded-xl border border-line bg-elevated/60 p-3.5">
-        <div
-          v-if="replyTarget"
-          class="mb-2.5 flex items-center justify-between gap-2 rounded-lg bg-accent-soft px-2.5 py-1.5 text-caption text-accent"
-        >
-          <span class="flex min-w-0 items-center gap-1.5">
-            <Reply class="h-3 w-3 shrink-0" />
-            <span class="truncate">
-              回复 @{{ replyTarget.user_name }}：{{ replyTarget.comment.slice(0, 30)
-              }}{{ replyTarget.comment.length > 30 ? '…' : '' }}
-            </span>
+    <!-- Composer -->
+    <div class="glass-panel space-y-3 p-4 sm:p-5">
+      <div
+        v-if="replyTarget"
+        class="flex items-center justify-between gap-2 rounded-2xl bg-accent-soft px-3 py-2 text-xs text-accent"
+      >
+        <span class="flex min-w-0 items-center gap-1.5">
+          <Reply class="h-3.5 w-3.5 shrink-0" />
+          <span class="truncate">
+            回复 @{{ replyTarget.user_name }}：{{ replyTarget.comment.slice(0, 30)
+            }}{{ replyTarget.comment.length > 30 ? '…' : '' }}
           </span>
-          <button
-            type="button"
-            aria-label="取消回复"
-            class="shrink-0 rounded p-0.5 transition hover:bg-accent/15"
-            @click="replyTarget = null"
-          >
-            <X class="h-3 w-3" />
-          </button>
-        </div>
-
-        <form class="space-y-2.5" @submit.prevent="submit">
-          <div class="flex items-start gap-2.5">
-            <UiAvatar
-              :src="auth.user?.avatar"
-              :name="auth.user?.nickname || auth.user?.username"
-              class-name="mt-0.5 h-8 w-8"
-            />
-            <textarea
-              ref="inputRef"
-              v-model="text"
-              maxlength="500"
-              rows="3"
-              placeholder="发表你的漫评… （Ctrl + Enter 发送）"
-              class="w-full resize-none rounded-lg border border-line bg-surface px-3 py-2.5 text-caption leading-relaxed text-ink transition placeholder:text-ink-3 focus:border-accent/60 custom-scroll"
-              @keydown.ctrl.enter.prevent="submit"
-              @keydown.meta.enter.prevent="submit"
-            />
-          </div>
-
-          <p
-            v-if="notice"
-            :class="
-              cn(
-                'flex items-center gap-1.5 rounded-lg px-2.5 py-1.5 text-caption',
-                notice.type === 'success'
-                  ? 'bg-complete/10 text-complete'
-                  : 'bg-danger/10 text-danger'
-              )
-            "
-          >
-            <AlertCircle class="h-3 w-3" />
-            {{ notice.text }}
-          </p>
-
-          <div class="flex items-center justify-between">
-            <span class="text-micro tabular-nums text-ink-3">{{ text.length }} / 500</span>
-            <button
-              v-if="auth.isAuthenticated"
-              type="submit"
-              :disabled="!text.trim() || submitting"
-              class="flex h-8 items-center gap-1.5 rounded-lg bg-accent px-3.5 text-caption font-semibold text-on-accent transition hover:bg-accent-hi disabled:opacity-40"
-            >
-              <Send class="h-3 w-3" />
-              {{ submitting ? '发送中…' : replyTarget ? '发送回复' : '发表' }}
-            </button>
-            <button
-              v-else
-              type="button"
-              class="flex h-8 items-center gap-1.5 rounded-lg border border-accent/30 bg-accent-soft px-3 text-caption font-medium text-accent"
-              @click="ui.loginModalOpen = true"
-            >
-              <LogIn class="h-3 w-3" />
-              登录后发表
-            </button>
-          </div>
-        </form>
+        </span>
+        <button
+          type="button"
+          aria-label="取消回复"
+          class="flex h-6 w-6 shrink-0 items-center justify-center rounded-full transition hover:bg-accent/15"
+          @click="replyTarget = null"
+        >
+          <X class="h-3 w-3" />
+        </button>
       </div>
 
-      <!-- Feed -->
-      <div class="mt-4 space-y-2.5">
-        <template v-if="loading">
-          <div v-for="i in 3" :key="i" class="flex gap-3 rounded-xl border border-line p-3.5">
-            <UiSkeleton class-name="h-8 w-8 shrink-0 rounded-full" />
-            <div class="flex-1 space-y-2">
-              <UiSkeleton class-name="h-3 w-28 rounded" />
-              <UiSkeleton class-name="h-3 w-full rounded" />
-              <UiSkeleton class-name="h-3 w-2/3 rounded" />
+      <form class="space-y-3" @submit.prevent="submit">
+        <div class="flex items-start gap-3">
+          <UiAvatar
+            :src="auth.user?.avatar"
+            :name="auth.user?.nickname || auth.user?.username"
+            class-name="mt-1 h-9 w-9 shrink-0 ring-2 ring-accent/25"
+          />
+          <textarea
+            ref="inputRef"
+            v-model="text"
+            maxlength="500"
+            rows="3"
+            placeholder="发表你的漫评… （Ctrl / ⌘ + Enter 发送）"
+            class="input-base min-h-[5.5rem] resize-y rounded-2xl text-sm leading-relaxed"
+            @keydown.ctrl.enter.prevent="submit"
+            @keydown.meta.enter.prevent="submit"
+          />
+        </div>
+
+        <p
+          v-if="notice"
+          :class="
+            cn(
+              'flex items-center gap-1.5 rounded-xl px-3 py-2 text-xs font-medium',
+              notice.type === 'success' ? 'bg-complete/10 text-complete' : 'bg-danger/10 text-danger'
+            )
+          "
+        >
+          <AlertCircle class="h-3.5 w-3.5" />
+          {{ notice.text }}
+        </p>
+
+        <div class="flex items-center justify-between">
+          <span class="text-xs tabular-nums text-ink-3">{{ text.length }} / 500</span>
+          <UiButton
+            v-if="auth.isAuthenticated"
+            type="submit"
+            variant="primary"
+            size="sm"
+            :loading="submitting"
+            :disabled="!text.trim()"
+          >
+            <Send v-if="!submitting" class="h-3.5 w-3.5" />
+            {{ replyTarget ? '发送回复' : '发表' }}
+          </UiButton>
+          <UiButton
+            v-else
+            type="button"
+            variant="soft"
+            size="sm"
+            class="text-accent"
+            @click="ui.loginModalOpen = true"
+          >
+            <LogIn class="h-3.5 w-3.5" />
+            登录后发表
+          </UiButton>
+        </div>
+      </form>
+    </div>
+
+    <!-- Social feed -->
+    <div>
+      <template v-if="loading">
+        <div class="divide-y divide-line/60">
+          <div v-for="i in 3" :key="i" class="flex gap-3.5 py-5">
+            <UiSkeleton class-name="h-9 w-9 shrink-0 rounded-full" />
+            <div class="flex-1 space-y-2.5">
+              <UiSkeleton class-name="h-3 w-32 rounded" />
+              <UiSkeleton class-name="h-3.5 w-full rounded" />
+              <UiSkeleton class-name="h-3.5 w-2/3 rounded" />
             </div>
           </div>
+        </div>
+      </template>
+
+      <UiEmptyState
+        v-else-if="error"
+        title="评论加载失败"
+        :description="error"
+        class-name="py-12"
+      >
+        <template #icon><AlertCircle class="h-5 w-5" /></template>
+        <template #action>
+          <UiButton variant="soft" size="sm" @click="load(ordering, true)">重试</UiButton>
         </template>
+      </UiEmptyState>
 
-        <UiEmptyState
-          v-else-if="error"
-          title="评论加载失败"
-          :description="error"
-          class-name="py-10"
-        >
-          <template #icon><AlertCircle class="h-5 w-5" /></template>
-          <template #action>
-            <button
-              type="button"
-              class="rounded-lg bg-elevated px-3 py-1.5 text-caption text-ink-2"
-              @click="load(ordering, true)"
-            >
-              重试
-            </button>
-          </template>
-        </UiEmptyState>
+      <UiEmptyState
+        v-else-if="comments.length === 0"
+        title="还没有评论"
+        description="来抢第一张沙发吧"
+        class-name="py-12"
+      >
+        <template #icon><MessageSquare class="h-5 w-5" /></template>
+      </UiEmptyState>
 
-        <UiEmptyState
-          v-else-if="comments.length === 0"
-          title="还没有评论"
-          description="来抢第一张沙发吧"
-          class-name="py-10"
-        >
-          <template #icon><MessageSquare class="h-5 w-5" /></template>
-        </UiEmptyState>
-
-        <article
-          v-for="item in comments"
-          v-else
-          :key="item.id"
-          class="rounded-xl border border-line bg-elevated/40 p-3.5 transition hover:border-line-strong"
-        >
-          <header class="flex items-center justify-between gap-3">
-            <div class="flex min-w-0 items-center gap-2.5">
-              <UiAvatar
-                :src="item.user_avatar"
-                :name="item.user_name"
-                class-name="h-7 w-7"
-              />
-              <span class="truncate text-caption font-semibold text-ink">
-                {{ item.user_name || '漫友' }}
-              </span>
+      <div v-else class="divide-y divide-line/60">
+        <article v-for="item in comments" :key="item.id" class="group flex gap-3.5 py-5 first:pt-1">
+          <UiAvatar
+            :src="item.user_avatar"
+            :name="item.user_name"
+            class-name="h-9 w-9 shrink-0 ring-1 ring-line"
+          />
+          <div class="min-w-0 flex-1">
+            <div class="flex flex-wrap items-center gap-x-2.5 gap-y-1">
+              <span class="text-xs font-bold text-ink">{{ item.user_name || '漫友' }}</span>
               <span
                 v-if="item.parent_user_name"
-                class="shrink-0 rounded bg-accent-soft px-1.5 py-0.5 text-micro text-accent"
+                class="rounded-full bg-accent-soft px-2 py-0.5 text-[10px] font-medium text-accent"
               >
                 回复 @{{ item.parent_user_name }}
               </span>
-              <span class="shrink-0 text-micro text-ink-3">{{ item.create_at }}</span>
+              <span class="text-[11px] text-ink-3">{{ item.create_at }}</span>
             </div>
 
-            <div class="flex shrink-0 items-center gap-1">
+            <p class="mt-2 whitespace-pre-wrap break-words text-sm leading-relaxed text-ink">
+              {{ item.comment }}
+            </p>
+
+            <div class="mt-2.5 flex items-center gap-4">
               <button
                 type="button"
+                :aria-pressed="Boolean(liked[item.id])"
                 :class="
                   cn(
-                    'flex items-center gap-1 rounded-md px-2 py-1 text-micro transition',
+                    'flex items-center gap-1.5 rounded-full px-2.5 py-1 text-xs transition',
                     liked[item.id]
-                      ? 'bg-accent-soft text-accent'
-                      : 'text-ink-3 hover:bg-hover hover:text-ink-2'
+                      ? 'bg-accent-soft font-semibold text-accent'
+                      : 'text-ink-3 hover:bg-elevated hover:text-ink'
                   )
                 "
                 @click="toggleLike(item.id)"
               >
-                <ThumbsUp :class="cn('h-3 w-3', liked[item.id] && 'fill-current')" />
+                <ThumbsUp :class="cn('h-3.5 w-3.5', liked[item.id] && 'fill-current')" />
                 {{ item.count || 0 }}
               </button>
               <button
                 type="button"
-                aria-label="回复"
-                class="rounded-md p-1 text-ink-3 transition hover:bg-hover hover:text-accent"
+                aria-label="回复该评论"
+                class="flex items-center gap-1.5 rounded-full px-2.5 py-1 text-xs text-ink-3 transition hover:bg-elevated hover:text-accent"
                 @click="replyTo(item)"
               >
-                <Reply class="h-3 w-3" />
+                <Reply class="h-3.5 w-3.5" />
+                回复
               </button>
             </div>
-          </header>
-
-          <p class="mt-2 whitespace-pre-wrap break-words pl-9.5 text-caption leading-relaxed text-ink-2">
-            {{ item.comment }}
-          </p>
+          </div>
         </article>
       </div>
+    </div>
 
-      <div v-if="!loading && !error && comments.length > 0" class="pt-4 text-center">
-        <button
-          v-if="comments.length < total"
-          type="button"
-          :disabled="loadingMore"
-          class="rounded-lg border border-line px-4 py-2 text-caption text-ink-2 transition hover:border-line-strong hover:text-ink disabled:opacity-50"
-          @click="loadMore"
-        >
-          {{ loadingMore ? '加载中…' : `加载更多（${comments.length}/${total}）` }}
-        </button>
-        <p v-else class="text-micro text-ink-3">已显示全部 {{ total }} 条评论</p>
-      </div>
+    <div v-if="!loading && !error && comments.length > 0" class="pt-2 text-center">
+      <UiButton
+        v-if="comments.length < total"
+        variant="soft"
+        :loading="loadingMore"
+        @click="loadMore"
+      >
+        {{ loadingMore ? '加载中…' : `加载更多（${comments.length}/${total}）` }}
+      </UiButton>
+      <p v-else class="text-xs text-ink-3">已显示全部 {{ total }} 条评论</p>
     </div>
   </section>
 </template>

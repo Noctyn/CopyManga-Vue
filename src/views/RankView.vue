@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
-import { Trophy, Flame, User } from 'lucide-vue-next';
+import { Trophy, Flame, User, Crown } from 'lucide-vue-next';
 import { describeApiError, fetchRankList } from '@/services/api';
 import type { RankItem } from '@/services/types';
 import { useUiStore } from '@/stores/ui';
@@ -10,6 +10,9 @@ import { useRetry } from '@/composables/useRetry';
 import SmartImage from '@/components/ui/SmartImage.vue';
 import UiSkeleton from '@/components/ui/UiSkeleton.vue';
 import UiEmptyState from '@/components/ui/UiEmptyState.vue';
+import UiButton from '@/components/ui/UiButton.vue';
+import PageHeader from '@/components/ui/PageHeader.vue';
+import SegmentedControl from '@/components/ui/SegmentedControl.vue';
 import RankTrendBadge from '@/components/ui/RankTrendBadge.vue';
 import { cn, parsePopularity } from '@/lib/utils';
 
@@ -48,8 +51,17 @@ const maxPopular = computed(() =>
   items.value.reduce((max, item) => Math.max(max, parsePopularity(item.popular)), 0)
 );
 
-const topThree = computed(() => items.value.slice(0, 3));
+const topOne = computed(() => items.value[0] ?? null);
+const topTwoThree = computed(() => items.value.slice(1, 3));
 const restItems = computed(() => items.value.slice(3));
+
+const periodOptions = TABLES.map((t) => ({ label: t.label, value: t.value }));
+const typeOptions = TYPES.map((t) => ({ label: t.label, value: t.value }));
+
+function popularityWidth(popular: string, min = 5): string {
+  const ratio = maxPopular.value > 0 ? (parsePopularity(popular) / maxPopular.value) * 100 : 0;
+  return `${Math.max(min, Math.min(100, ratio))}%`;
+}
 
 let reqSeq = 0;
 
@@ -79,88 +91,50 @@ function updateParam(table: string, type: string) {
 </script>
 
 <template>
-  <div class="space-y-6">
-    <!-- Header Controls -->
-    <div class="panel overflow-hidden">
-      <div
-        class="flex flex-col gap-4 p-5 sm:flex-row sm:items-center sm:justify-between"
+  <div class="space-y-8">
+    <div class="space-y-5">
+      <PageHeader
+        title="漫画排行榜"
+        eyebrow="Top charts"
+        :description="`${tableMeta.hint} · ${typeMeta.label}`"
       >
-        <div>
-          <h1 class="flex items-center gap-2 text-title font-bold tracking-tight text-ink">
-            <Trophy class="h-5 w-5 text-hot" />
-            <span>漫画排行榜</span>
-          </h1>
-          <p class="mt-1 text-caption text-ink-3">
-            {{ tableMeta.hint }} · {{ typeMeta.label }}
-          </p>
-        </div>
+        <template #icon><Trophy class="h-5 w-5" /></template>
+        <template #actions>
+          <SegmentedControl
+            :model-value="currentType"
+            :options="typeOptions"
+            size="sm"
+            aria-label="榜单频道"
+            @update:model-value="updateParam(currentTable, $event)"
+          />
+        </template>
+      </PageHeader>
 
-        <div class="flex rounded-lg border border-line bg-elevated p-0.5">
-          <button
-            v-for="t in TYPES"
-            :key="t.value"
-            type="button"
-            :class="
-              cn(
-                'rounded-md px-3.5 py-1.5 text-caption font-medium transition',
-                currentType === t.value
-                  ? 'bg-surface text-accent shadow-xs'
-                  : 'text-ink-3 hover:text-ink'
-              )
-            "
-            @click="updateParam(currentTable, t.value)"
-          >
-            {{ t.label }}
-          </button>
-        </div>
-      </div>
-
-      <div class="flex gap-1 overflow-x-auto border-t border-line px-3 py-2 no-scrollbar">
-        <button
-          v-for="table in TABLES"
-          :key="table.value"
-          type="button"
-          :class="
-            cn(
-              'shrink-0 rounded-lg px-3.5 py-1.5 text-caption font-medium transition',
-              currentTable === table.value
-                ? 'bg-accent font-semibold text-on-accent'
-                : 'text-ink-2 hover:bg-elevated hover:text-ink'
-            )
-          "
-          @click="updateParam(table.value, currentType)"
-        >
-          {{ table.label }}
-        </button>
-      </div>
+      <SegmentedControl
+        :model-value="currentTable"
+        :options="periodOptions"
+        aria-label="榜单周期"
+        @update:model-value="updateParam($event, currentType)"
+      />
     </div>
 
     <!-- Loading -->
-    <div v-if="loading" class="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
-      <div
-        v-for="i in 12"
-        :key="i"
-        class="flex items-center gap-3 rounded-xl border border-line bg-surface p-3"
-      >
-        <UiSkeleton class-name="h-8 w-8 shrink-0 rounded-lg" />
-        <UiSkeleton class-name="aspect-[3/4] w-20 shrink-0 rounded-lg" />
-        <div class="flex-1 space-y-2">
-          <UiSkeleton class-name="h-4 w-4/5 rounded" />
-          <UiSkeleton class-name="h-3 w-1/2 rounded" />
+    <div v-if="loading" class="space-y-5">
+      <div class="space-y-4">
+        <UiSkeleton class-name="h-40 w-full rounded-[24px] sm:h-44" />
+        <div class="grid grid-cols-1 gap-4 md:grid-cols-2">
+          <UiSkeleton v-for="i in 2" :key="i" class-name="h-32 w-full rounded-[24px]" />
         </div>
+      </div>
+      <div class="grid grid-cols-1 gap-3 lg:grid-cols-2">
+        <UiSkeleton v-for="i in 8" :key="i" class-name="h-28 w-full rounded-2xl" />
       </div>
     </div>
 
     <UiEmptyState v-else-if="error" title="排行榜加载失败" :description="error">
       <template #icon><Trophy class="h-6 w-6" /></template>
       <template #action>
-        <button
-          type="button"
-          class="rounded-xl bg-accent px-4 py-2 text-caption font-semibold text-on-accent"
-          @click="retry"
-        >
-          重试
-        </button>
+        <UiButton variant="primary" @click="retry">重试</UiButton>
       </template>
     </UiEmptyState>
 
@@ -169,115 +143,140 @@ function updateParam(table: string, type: string) {
     </UiEmptyState>
 
     <template v-else>
-      <!-- Top 3 Visual Podium -->
-      <div class="grid grid-cols-1 gap-4 md:grid-cols-3">
+      <!-- Balanced Top 3 podium -->
+      <div class="space-y-4">
         <RouterLink
-          v-for="item in topThree"
-          :key="item.path_word"
-          :to="`/comic/${item.path_word}`"
+          v-if="topOne"
+          :to="`/comic/${topOne.path_word}`"
           :target="targetAttr"
           :rel="relAttr"
-          :class="
-            cn(
-              'group relative flex items-center gap-4 overflow-hidden rounded-2xl border bg-surface p-4 transition hover:border-accent/60',
-              item.rank === 1 ? 'border-accent/50 bg-accent-soft/25' : 'border-line-strong'
-            )
-          "
+          class="group relative flex items-center gap-4 overflow-hidden rounded-[24px] border border-accent/30 bg-surface p-4 shadow-glow-sm transition-all duration-300 hover:border-accent/50 sm:gap-6 sm:p-5"
         >
-          <div class="relative w-22 shrink-0 overflow-hidden rounded-xl bg-elevated">
+          <div class="relative w-24 shrink-0 overflow-hidden rounded-2xl ring-1 ring-accent/25 sm:w-28">
             <SmartImage
-              :src="item.cover"
-              :alt="item.name"
+              :src="topOne.cover"
+              :alt="topOne.name"
               eager
-              wrapper-class="aspect-[3/4]"
-              img-class="transition-transform duration-500 group-hover:scale-105"
+              wrapper-class="aspect-[3/4] w-full"
+              img-class="group-hover:scale-[1.04] duration-500"
             />
-            <span
-              :class="
-                cn(
-                  'absolute left-1.5 top-1.5 flex h-6 w-6 items-center justify-center rounded-md text-micro font-bold tabular-nums',
-                  item.rank === 1
-                    ? 'bg-accent text-on-accent'
-                    : item.rank === 2
-                      ? 'bg-hot text-black'
-                      : 'bg-white/85 text-black'
-                )
-              "
-            >
-              {{ String(item.rank).padStart(2, '0') }}
-            </span>
           </div>
-
           <div class="min-w-0 flex-1 space-y-2">
-            <div class="flex items-start justify-between gap-2">
-              <h3 class="line-clamp-2 text-body font-bold text-ink transition-colors group-hover:text-accent">
+            <span
+              class="inline-flex items-center gap-1.5 rounded-full bg-signal px-3 py-1 text-xs font-extrabold text-on-signal shadow-glow-sm"
+            >
+              <Crown class="h-3.5 w-3.5 fill-current" />
+              TOP 1
+            </span>
+            <h2 class="line-clamp-2 text-lg font-extrabold text-ink transition group-hover:text-accent sm:text-2xl">
+              {{ topOne.name }}
+            </h2>
+            <p v-if="topOne.author" class="line-clamp-1 text-xs text-ink-3 sm:text-sm">{{ topOne.author }}</p>
+            <div class="flex flex-wrap items-center gap-2.5 pt-1">
+              <span class="flex items-center gap-1 text-xs font-semibold tabular-nums text-hot sm:text-sm">
+                <Flame class="h-3.5 w-3.5 fill-current" />
+                {{ topOne.popular }}
+              </span>
+              <RankTrendBadge :trend="topOne.trend" />
+            </div>
+          </div>
+          <span class="shrink-0 text-5xl font-black leading-none tabular-nums text-accent/15 sm:text-7xl">01</span>
+        </RouterLink>
+
+        <div class="grid grid-cols-1 gap-4 md:grid-cols-2">
+          <RouterLink
+            v-for="item in topTwoThree"
+            :key="item.path_word"
+            :to="`/comic/${item.path_word}`"
+            :target="targetAttr"
+            :rel="relAttr"
+            class="group flex items-center gap-4 rounded-[24px] border border-line bg-surface/80 p-4 transition-all duration-300 hover:-translate-y-0.5 hover:border-accent/40 hover:bg-surface sm:gap-5"
+          >
+            <div class="relative w-20 shrink-0 overflow-hidden rounded-2xl sm:w-24">
+              <SmartImage
+                :src="item.cover"
+                :alt="item.name"
+                eager
+                wrapper-class="aspect-[3/4]"
+                img-class="group-hover:scale-105"
+              />
+            </div>
+
+            <div class="min-w-0 flex-1 space-y-2">
+              <div class="flex items-center gap-2">
+                <span
+                  :class="
+                    cn(
+                      'text-2xl font-black tabular-nums tracking-tight',
+                      item.rank === 2 ? 'text-hot' : 'text-accent'
+                    )
+                  "
+                >
+                  {{ String(item.rank).padStart(2, '0') }}
+                </span>
+                <RankTrendBadge :trend="item.trend" />
+              </div>
+
+              <h3 class="line-clamp-1 text-base font-bold leading-snug text-ink transition group-hover:text-accent sm:text-lg">
                 {{ item.name }}
               </h3>
-              <RankTrendBadge :trend="item.trend" />
-            </div>
+              <p v-if="item.author" class="flex items-center gap-1.5 truncate text-xs text-ink-3">
+                <User class="h-3.5 w-3.5 shrink-0" />
+                <span class="truncate">{{ item.author }}</span>
+              </p>
 
-            <p v-if="item.author" class="flex items-center gap-1 truncate text-caption text-ink-3">
-              <User class="h-3 w-3 shrink-0" />
-              <span class="truncate">{{ item.author }}</span>
-            </p>
-
-            <div v-if="item.popular" class="space-y-1">
-              <span class="flex items-center gap-1 text-caption font-semibold tabular-nums text-hot">
-                <Flame class="h-3 w-3 fill-current" />
-                {{ item.popular }}
-              </span>
-              <div class="h-1.5 overflow-hidden rounded-full bg-elevated">
-                <div
-                  class="h-full rounded-full bg-accent"
-                  :style="{
-                    width: `${maxPopular > 0 ? Math.max(8, (parsePopularity(item.popular) / maxPopular) * 100) : 100}%`
-                  }"
-                />
+              <div v-if="item.popular" class="space-y-1">
+                <span class="flex items-center gap-1 text-xs font-semibold tabular-nums text-hot">
+                  <Flame class="h-3 w-3 fill-current" />
+                  {{ item.popular }}
+                </span>
+                <div class="h-1 overflow-hidden rounded-full bg-elevated">
+                  <div
+                    class="h-full rounded-full bg-gradient-to-r from-accent to-hot"
+                    :style="{ width: popularityWidth(item.popular, 8) }"
+                  />
+                </div>
               </div>
             </div>
-          </div>
-        </RouterLink>
+          </RouterLink>
+        </div>
       </div>
 
       <!-- Rank 4+ -->
-      <div class="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
+      <div class="grid grid-cols-1 gap-3 lg:grid-cols-2">
         <RouterLink
           v-for="item in restItems"
           :key="item.path_word"
           :to="`/comic/${item.path_word}`"
           :target="targetAttr"
           :rel="relAttr"
-          class="group flex items-center gap-3 rounded-xl border border-line bg-surface p-3 transition-colors hover:border-accent/55 hover:bg-elevated/50"
+          class="group flex items-center gap-4 rounded-2xl border border-line bg-surface/60 p-3 transition-all duration-200 hover:border-accent/35 hover:bg-surface hover:shadow-glow-sm"
         >
-          <span
-            class="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-elevated text-caption font-bold tabular-nums text-ink-3"
-          >
+          <span class="w-8 shrink-0 text-center text-lg font-extrabold tabular-nums text-ink-3 transition group-hover:text-accent">
             {{ String(item.rank).padStart(2, '0') }}
           </span>
 
           <SmartImage
             :src="item.cover"
             :alt="item.name"
-            wrapper-class="aspect-[3/4] w-16 shrink-0 rounded-lg"
-            img-class="transition-transform duration-500 group-hover:scale-105"
+            wrapper-class="aspect-[3/4] w-14 shrink-0 rounded-xl"
+            img-class="group-hover:scale-105"
           />
 
           <div class="min-w-0 flex-1 space-y-1.5">
-            <h3 class="line-clamp-2 text-small font-semibold leading-snug text-ink group-hover:text-accent">
+            <h3 class="line-clamp-1 text-sm font-semibold text-ink transition group-hover:text-accent sm:text-[15px]">
               {{ item.name }}
             </h3>
-            <p v-if="item.author" class="truncate text-caption text-ink-3">{{ item.author }}</p>
-            <div v-if="item.popular" class="flex items-center gap-2">
-              <span class="flex items-center gap-1 text-micro font-medium tabular-nums text-hot">
+            <p v-if="item.author" class="truncate text-xs text-ink-3">{{ item.author }}</p>
+            <div v-if="item.popular" class="flex items-center gap-2.5">
+              <span class="flex shrink-0 items-center gap-1 text-[11px] font-medium tabular-nums text-hot">
                 <Flame class="h-3 w-3 fill-current" />
                 {{ item.popular }}
               </span>
               <div class="h-1 flex-1 overflow-hidden rounded-full bg-elevated">
                 <div
-                  class="h-full rounded-full bg-hot/80"
-                  :style="{
-                    width: `${maxPopular > 0 ? Math.max(5, (parsePopularity(item.popular) / maxPopular) * 100) : 0}%`
-                  }"
+                  class="h-full rounded-full bg-gradient-to-r from-accent/20 to-hot"
+                  :style="{ width: popularityWidth(item.popular) }"
                 />
               </div>
             </div>
