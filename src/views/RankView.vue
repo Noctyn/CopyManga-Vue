@@ -126,8 +126,8 @@ function updateParam(table: string, type: string) {
           <UiSkeleton v-for="i in 2" :key="i" class-name="h-32 w-full rounded-[24px]" />
         </div>
       </div>
-      <div class="grid grid-cols-1 gap-3 lg:grid-cols-2">
-        <UiSkeleton v-for="i in 8" :key="i" class-name="h-28 w-full rounded-2xl" />
+      <div class="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
+        <UiSkeleton v-for="i in 9" :key="i" class-name="h-32 w-full rounded-2xl" />
       </div>
     </div>
 
@@ -243,46 +243,42 @@ function updateParam(table: string, type: string) {
       </div>
 
       <!-- Rank 4+ -->
-      <div class="grid grid-cols-1 gap-3 lg:grid-cols-2">
+      <div class="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
         <RouterLink
           v-for="item in restItems"
           :key="item.path_word"
           :to="`/comic/${item.path_word}`"
           :target="targetAttr"
           :rel="relAttr"
-          class="group flex items-center gap-4 rounded-2xl border border-line bg-surface/60 p-3 transition-all duration-200 hover:border-accent/35 hover:bg-surface hover:shadow-glow-sm"
+          class="group flex items-center gap-3 rounded-2xl border border-line bg-surface/80 p-3 transition-all duration-200 hover:-translate-y-0.5 hover:border-accent/40 hover:bg-surface hover:shadow-glow-sm sm:gap-4"
         >
-          <span class="w-8 shrink-0 text-center text-lg font-extrabold tabular-nums text-ink-3 transition group-hover:text-accent">
-            {{ String(item.rank).padStart(2, '0') }}
-          </span>
-
-          <SmartImage
-            :src="item.cover"
-            :alt="item.name"
-            wrapper-class="aspect-[3/4] w-14 shrink-0 rounded-xl"
-            img-class="group-hover:scale-105"
-          />
+          <div class="relative w-16 shrink-0 sm:w-20">
+            <SmartImage
+              :src="item.cover"
+              :alt="item.name"
+              wrapper-class="aspect-[3/4] w-full rounded-xl"
+              img-class="group-hover:scale-105"
+            />
+            <span
+              class="absolute left-1 top-1 z-10 rounded-md bg-black/70 px-1.5 py-0.5 text-[10px] font-bold leading-none tabular-nums text-white backdrop-blur-sm"
+            >
+              {{ String(item.rank).padStart(2, '0') }}
+            </span>
+          </div>
 
           <div class="min-w-0 flex-1 space-y-1.5">
-            <h3 class="line-clamp-1 text-sm font-semibold text-ink transition group-hover:text-accent sm:text-[15px]">
+            <h3 class="line-clamp-2 text-sm font-semibold leading-snug text-ink transition group-hover:text-accent">
               {{ item.name }}
             </h3>
             <p v-if="item.author" class="truncate text-xs text-ink-3">{{ item.author }}</p>
-            <div v-if="item.popular" class="flex items-center gap-2.5">
-              <span class="flex shrink-0 items-center gap-1 text-[11px] font-medium tabular-nums text-hot">
+            <div v-if="item.popular" class="flex items-center gap-2">
+              <span class="flex shrink-0 items-center gap-1 text-xs font-semibold tabular-nums text-hot">
                 <Flame class="h-3 w-3 fill-current" />
                 {{ item.popular }}
               </span>
-              <div class="h-1 flex-1 overflow-hidden rounded-full bg-elevated">
-                <div
-                  class="h-full rounded-full bg-gradient-to-r from-accent/20 to-hot"
-                  :style="{ width: popularityWidth(item.popular) }"
-                />
-              </div>
+              <RankTrendBadge :trend="item.trend" />
             </div>
           </div>
-
-          <RankTrendBadge :trend="item.trend" />
         </RouterLink>
       </div>
     </template>
